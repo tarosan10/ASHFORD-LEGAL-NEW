@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Case feedback{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Feedback: {{ case.title }}</h1>
+  {% if existing %}
+  <p>You already rated this case <strong>{{ existing.rating }} / 5</strong>.</p>
+  <p>{{ existing.comment }}</p>
+  {% else %}
+  <form method="post" action="{{ url_for('cases.feedback', case_id=case.case_id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="rating">Rating (5 is best)</label>
+    <select id="rating" name="rating" required>
+      <option value="">Choose</option>
+      {% for n in range(5, 0, -1) %}<option value="{{ n }}" {% if n == rating %}selected{% endif %}>{{ n }}</option>{% endfor %}
+    </select>
+    <label for="comment">Comment</label>
+    <textarea id="comment" name="comment" rows="4" maxlength="2000" required>{{ comment }}</textarea>
+    <button type="submit" class="btn btn-primary">Send feedback</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

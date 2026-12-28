@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "leave_badge.html" import on_leave %}
+{% block title %}Client feedback{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Client feedback</h1>
+  {% if reviews %}
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>Attorney</th><th>Average</th><th>Reviews</th></tr></thead>
+    <tbody>{% for s in summary %}<tr><td>{{ s.attorney_name }}{{ on_leave(away.get(s.attorney_id)) }}</td><td>{{ "%.1f"|format(s.average) }}</td><td>{{ s.total }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% for r in reviews %}
+    <h2>{{ r.attorney_name }}: {{ r.rating }} / 5</h2>
+    <p class="muted">{{ r.title }} | {{ r.company_name }} | {{ r.given_at }}</p>
+    <p>{{ r.comment }}</p>
+  {% endfor %}
+  {% else %}
+  <p class="muted">No feedback yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% from "case_documents.html" import links %}
+{% block title %}My cases{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>My cases</h1>
+  <p><a class="btn btn-primary" href="{{ url_for('cases.new') }}">Register a case</a></p>
+  {% if cases %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Title</th><th>Type</th><th>Filed</th><th>Status</th><th>Attorney</th><th>Payment</th></tr></thead>
+      <tbody>
+      {% for c in cases %}
+        <tr>
+          <td>{{ c.title }}{{ links(documents.get(c.case_id)) }}</td><td>{{ c.type_name }}</td><td>{{ c.filed_date }}</td>
+          <td><span class="badge badge-{{ c.status|lower }}">{{ c.status }}</span>{% if c.decline_reason %}<p class="muted">{{ c.decline_reason }}</p>{% endif %}
+            {% if c.status == 'Done' %}<a href="{{ url_for('cases.feedback', case_id=c.case_id) }}">Feedback</a>{% endif %}</td>
+          <td>{{ c.attorney_name or "Not assigned yet" }}</td>
+          <td>${{ "%.2f"|format(c.amount) }} - <span class="badge badge-{{ c.payment_status|lower }}">{{ c.payment_status }}</span></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">You have no cases yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

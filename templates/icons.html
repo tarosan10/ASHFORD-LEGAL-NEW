@@ -1,0 +1,23 @@
+{# SVG icons. {{ icon("home") }} draws one; inline because the CSP allows no icon library. #}
+{% macro icon(name) -%}
+<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+  {% if name == "home" %}<path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/>
+  {% elif name == "chart" %}<path d="M4 4v16h16M7 15l4-4 3 3 5-6"/>
+  {% elif name == "chat" %}<path d="M4 4h16v12H9l-5 4z"/>
+  {% elif name == "star" %}<path d="M12 3l3 6 6 1-4.500 4 1 6-5.500-3-5.500 3 1-6L3 10l6-1z"/>
+  {% elif name == "calendar" %}<path d="M4 6h16v15H4zM4 10h16M8 3v5M16 3v5"/>
+  {% elif name == "file" %}<path d="M6 3h8l5 5v13H6zM14 3v5h5M9 13h7M9 17h7"/>
+  {% elif name == "tag" %}<path d="M3 3h8l10 10-8 8L3 11zM7.5 7.500h.01"/>
+  {% elif name == "users" %}<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M16 4a4 4 0 010 8M18 15c3 .5 4 3 4 6"/>
+  {% elif name == "card" %}<path d="M3 6h18v13H3zM3 10h18"/>
+  {% elif name == "folder" %}<path d="M3 5h6l2 3h10v12H3z"/>
+  {% elif name == "check" %}<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>
+  {% elif name == "clock" %}<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/>
+  {% elif name == "refresh" %}<path d="M20 8a8 8 0 00-15 1M4 4v5h5M4 16a8 8 0 0015-1M20 20v-5h-5"/>
+  {% elif name == "panel" %}<path d="M4 4h16v16H4zM10 4v16"/>
+  {% elif name == "moon" %}<path d="M20 14.500A8.500 8.500 0 019.500 4a8.500 8.500 0 1010.500 10.500z"/>
+  {% elif name == "sun" %}<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>
+  {% elif name == "logout" %}<path d="M10 4H4v16h6M14 8l4 4-4 4M18 12H9"/>
+  {% endif %}
+</svg>
+{%- endmacro %}

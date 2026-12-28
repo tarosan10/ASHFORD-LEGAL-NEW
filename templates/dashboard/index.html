@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% from "case_documents.html" import links %}
+{% from "leave_badge.html" import on_leave %}
+{% block title %}Case dashboard{% endblock %}
+{% block content %}
+<div class="dashboard">
+  <h1 class="hero">Welcome to Ashford Legal</h1>
+
+  <h2 class="dash-title">Your Stats</h2>
+  {# Counted from the rows this viewer is already allowed to see #}
+  <div class="stats">
+    {% for label, status, ic, note in [
+         ("Cases", None, "folder", "Total cases"),
+         ("Pending", "Pending", "clock", "Waiting for an attorney"),
+         ("Ongoing", "Ongoing", "refresh", "Being handled"),
+         ("Done", "Done", "check", "Completed cases")] %}
+    <div class="stat stat-{{ label|lower }}">
+      <div class="stat-head"><span>{{ label }}</span>{{ icon(ic) }}</div>
+      <p class="stat-value">{{ cases|selectattr("status", "equalto", status)|list|length if status else cases|length }}</p>
+      <p class="stat-note">{{ note }}</p>
+    </div>
+    {% endfor %}
+  </div>
+
+  <p class="dash-action">
+    {% if viewer == 'client' %}<a class="btn btn-outline" href="{{ url_for('cases.new') }}">Register a case</a>
+    {% elif viewer == 'admin' %}<a class="btn btn-outline" href="{{ url_for('payments.admin_list') }}">Review payments</a>
+    {% elif viewer == 'Managing Partner' %}<a class="btn btn-outline" href="{{ url_for('partner.cases') }}">Assign pending cases</a>
+    {% else %}<a class="btn btn-outline" href="{{ url_for('attorney.reviews') }}">Open doc reviews</a>{% endif %}
+  </p>
+
+  <h2 class="dash-title">Case Activity</h2>
+  <p class="dash-subtitle">Newest cases first, with attorney, case status and payment status</p>
+
+  <section class="panel">
+    <h3 class="panel-title">{{ icon("folder") }}Recent Cases</h3>
+    {% for c in cases %}
+    <article class="case-item">
+      <div>
+        <p class="case-head">
+          <strong>{{ c.title }}</strong>
+          <span class="badge badge-{{ c.status|lower }}">{{ c.status }}</span>
+          <span class="badge badge-{{ c.payment_status|lower }}">Payment: {{ c.payment_status }}</span>
+        </p>
+        <p>{{ c.client_name }} ({{ c.company_name }})</p>
+        <p class="muted">Attorney: {{ c.attorney_name or "Not assigned yet" }}{{ on_leave(away.get(c.attorney_id)) }}</p>
+        {{ links(documents.get(c.case_id)) }}
+      </div>
+      {% if viewer == 'General Attorney' and c.status == 'Ongoing' and c.attorney_id == user_id %}
+      {% if c.payment_status != 'Paid' %}<p class="muted">Awaiting payment before it can be marked Done.</p>{% else %}
+      <form method="post" action="{{ url_for('attorney.mark_done', case_id=c.case_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-small">Mark Done</button>
+      </form>
+      {% endif %}
+      {% endif %}
+    </article>
+    {% else %}
+    <p class="muted">There are no cases to show.</p>
+    {% endfor %}
+  </section>
+</div>
+{% endblock %}

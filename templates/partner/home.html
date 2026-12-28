@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% block title %}Managing Partner home{% endblock %}
+{% block content %}
+<header class="welcome">
+  <h1>Welcome, {{ current_user.name }}</h1>
+  <p>Signed in as <strong>{{ current_user.role_label }}</strong>. Here is what needs your attention.</p>
+</header>
+<nav aria-label="Quick actions">
+  <ul class="actions-grid">
+    <li class="is-primary"><a class="action" href="{{ url_for('partner.cases') }}">{{ icon("users") }}<strong>Assign pending cases</strong><span>Match new cases with a General Attorney.</span></a></li>
+    <li><a class="action" href="{{ url_for('partner.leave') }}">{{ icon("clock") }}<strong>Leave requests</strong><span>Approve or reject pending requests.</span></a></li>
+    <li><a class="action" href="{{ url_for('partner.feedback') }}">{{ icon("star") }}<strong>Client feedback</strong><span>Ratings and comments by attorney.</span></a></li>
+    <li><a class="action" href="{{ url_for('consultations.index') }}">{{ icon("calendar") }}<strong>Consultations</strong><span>See who has booked time with you.</span></a></li>
+    <li><a class="action" href="{{ url_for('dashboard.index') }}">{{ icon("chart") }}<strong>Case dashboard</strong><span>All cases and their status.</span></a></li>
+  </ul>
+</nav>
+{% endblock %}

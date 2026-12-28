@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "leave_badge.html" import on_leave %}
+{% block title %}Lawyers{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Lawyer directory</h1>
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>Name</th><th>Type</th><th>Salary</th><th>Expertise</th><th></th></tr></thead>
+    <tbody>{% for l in lawyers %}<tr>
+      <td>{{ l.name }}{{ on_leave(away.get(l.user_id)) }}<br><span class="muted">{{ l.email }}</span></td><td>{{ l.lawyer_type }}<br><span class="muted">{% if l.max_case_load %}Max case load: {{ l.max_case_load }}{% elif l.appointed_date %}Since {{ l.appointed_date }}{% endif %}</span></td>
+      <td>{{ "%.2f"|format(l.monthly_salary) }}</td><td>{{ l.expertise|join(", ") }}</td>
+      <td><form method="post" action="{{ url_for('admin.delete_lawyer', user_id=l.user_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-small btn-danger">Remove</button></form></td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  <h2>Add a lawyer</h2>
+  <form method="post" action="{{ url_for('admin.lawyers') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="name">Name</label><input type="text" id="name" name="name" maxlength="100" required value="{{ form.name }}">
+    <label for="email">Email</label><input type="email" id="email" name="email" maxlength="255" required value="{{ form.email }}">
+    <label for="password">Temporary password (8+ characters)</label><input type="password" id="password" name="password" minlength="8" required>
+    <label for="lawyer_type">Type</label>
+    <select id="lawyer_type" name="lawyer_type" required>
+      {% for t in ("General Attorney", "Managing Partner") %}<option {% if t == form.lawyer_type %}selected{% endif %}>{{ t }}</option>{% endfor %}
+    </select>
+    <label for="max_case_load">Max case load (General Attorney only)</label><input type="number" id="max_case_load" name="max_case_load" min="1" max="50" value="{{ default_load }}">
+    <label for="salary">Monthly salary</label><input type="text" inputmode="decimal" id="salary" name="salary" required value="{{ form.salary }}">
+    <label for="expertise">Fields of expertise (separate with commas)</label><input type="text" id="expertise" name="expertise" required value="{{ form.expertise }}">
+    <button type="submit" class="btn btn-primary">Add lawyer</button>
+  </form>
+</section>
+{% endblock %}

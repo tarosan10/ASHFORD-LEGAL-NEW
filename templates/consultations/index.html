@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Consultations{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Consultations</h1>
+  <p class="muted">One-hour slots, Sunday to Thursday. Consultations are free of charge.</p>
+
+  <h2>{{ "My booked consultations" if role == "lawyer" else "My consultations" }}</h2>
+  {% if role == 'admin' %}<p class="muted">Admins can view slot availability below.</p>
+  {% elif consultations %}
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>Date</th><th>Time</th><th>{{ "Lawyer" if role == "client" else "Client" }}</th></tr></thead>
+    <tbody>{% for k in consultations %}<tr><td>{{ k.consult_date }}{% if k.past %} <span class="muted">(past)</span>{% endif %}</td>
+      <td>{{ k.start_time }} to {{ k.end_time }}</td>
+      <td>{% if role == "client" %}{{ k.lawyer_name }}{% if k.can_cancel %}
+        <form method="post" action="{{ url_for('consultations.cancel', consultation_id=k.consultation_id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-small">Cancel booking</button>
+        </form>{% endif %}{% else %}{{ k.client_name }} ({{ k.company_name }}){% if k.is_new %} <span class="badge badge-pending">New</span>{% endif %}{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No consultations yet.</p>{% endif %}
+
+  <h2>Slots</h2>
+  {% for day, slots in days.items() %}
+  <h3>{{ day }}</h3>
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>Time</th><th>Attorney</th><th>Status</th>{% if role == 'client' %}<th>Action</th>{% endif %}</tr></thead>
+    <tbody>{% for s in slots %}<tr>
+      <td>{{ s.start }} to {{ s.end }}</td><td>{{ s.name }}</td>
+      <td>{% if s.away %}<span class="badge badge-rejected">{{ "On leave" if role == "admin" or current_user.role_label == "Managing Partner" else "Unavailable" }}</span>{% elif s.booked %}<span class="badge badge-pending">{{ "Booked by you" if s.by_me else "Booked" }}</span>
+          {% else %}<span class="badge badge-done">Open</span>{% endif %}</td>
+      {% if role == 'client' %}<td>{% if not s.booked and not s.away %}
+        <form method="post" action="{{ url_for('consultations.book') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="lawyer_id" value="{{ s.lawyer_id }}">
+          <input type="hidden" name="consult_date" value="{{ s.date }}">
+          <input type="hidden" name="start_time" value="{{ s.start }}">
+          <button type="submit" class="btn btn-primary btn-small">Book</button>
+        </form>{% endif %}</td>{% endif %}
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% endfor %}
+</section>
+{% endblock %}

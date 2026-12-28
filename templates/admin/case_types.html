@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Case types{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Case types and fees</h1>
+  {% for t in types %}
+  <div class="record">
+  <h2>{{ t.type_name }} <span class="muted">({{ t.cases }} cases)</span></h2>
+  <form method="post" action="{{ url_for('admin.save_case_type') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="type_id" value="{{ t.type_id }}">
+    <label for="name-{{ t.type_id }}">Name</label>
+    <input type="text" id="name-{{ t.type_id }}" name="type_name" maxlength="100" required value="{{ t.type_name }}">
+    <label for="fee-{{ t.type_id }}">Fee ($)</label>
+    <input type="text" inputmode="decimal" id="fee-{{ t.type_id }}" name="fee" required value="{{ t.fee }}">
+    <button type="submit" class="btn btn-primary">Save</button>
+  </form>
+  <form method="post" action="{{ url_for('admin.delete_case_type', type_id=t.type_id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn btn-danger">Delete</button>
+  </form>
+  </div>
+  {% endfor %}
+  <h2>Add a case type</h2>
+  <form method="post" action="{{ url_for('admin.save_case_type') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="new-name">Name</label>
+    <input type="text" id="new-name" name="type_name" maxlength="100" required>
+    <label for="new-fee">Fee ($)</label>
+    <input type="text" inputmode="decimal" id="new-fee" name="fee" required>
+    <button type="submit" class="btn btn-primary">Add</button>
+  </form>
+</section>
+{% endblock %}

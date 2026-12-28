@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Reset a password{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Reset a password</h1>
+  <form method="post" action="{{ url_for('account.reset') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="user_id">User</label>
+    <select id="user_id" name="user_id" required><option value="">Choose a user</option>
+      {% for u in users %}<option value="{{ u.user_id }}">{{ u.name }} ({{ u.email }})</option>{% endfor %}
+    </select>
+    <label for="new">Temporary password (8+ characters)</label><input type="password" id="new" name="new" required>
+    <button type="submit" class="btn btn-primary">Set temporary password</button>
+  </form>
+</section>
+{% endblock %}

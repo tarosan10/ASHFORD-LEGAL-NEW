@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Leave requests{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Pending leave requests</h1>
+  {% for r in requests %}
+    <article class="record">
+    <h2>{{ r.attorney_name }}</h2>
+    <p class="muted">{{ r.start_date }} to {{ r.end_date }}</p>
+    <p>{{ r.reasons|join(", ") }}</p>
+    <form method="post" action="{{ url_for('partner.decide_leave', leave_id=r.leave_id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if r.cases %}<p>Ongoing cases to reassign if you approve:</p>{% endif %}
+      {% for c in r.cases %}
+      <label for="case-{{ r.leave_id }}-{{ c.case_id }}">{{ c.title }}</label>
+      <select id="case-{{ r.leave_id }}-{{ c.case_id }}" name="case_{{ c.case_id }}">
+        <option value="">Choose the new attorney</option>
+        {% for a in free if a.user_id != r.attorney_id %}<option value="{{ a.user_id }}">{{ a.name }}</option>{% endfor %}
+      </select>
+      {% endfor %}
+      <label for="why-{{ r.leave_id }}">Reason for rejection (needed only to reject)</label>
+      <textarea id="why-{{ r.leave_id }}" name="rejection_reason" rows="2" maxlength="500"></textarea>
+      <button type="submit" name="action" value="approve" class="btn btn-primary">Approve</button>
+      <button type="submit" name="action" value="reject" class="btn btn-danger">Reject</button>
+    </form>
+    </article>
+  {% else %}<p class="muted">No requests are waiting.</p>{% endfor %}
+</section>
+{% endblock %}

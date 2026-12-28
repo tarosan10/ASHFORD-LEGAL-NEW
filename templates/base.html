@@ -1,0 +1,102 @@
+{% from "icons.html" import icon %}
+{% macro theme_button() %}<button type="button" class="icon-button theme-toggle" hidden><span class="theme-knob" aria-hidden="true"></span>{{ icon("sun") }}{{ icon("moon") }}</button>{% endmacro %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Ashford Legal{% endblock %} | Ashford Legal</title>
+  {# Loaded before the stylesheet and without defer, so the page never flashes the wrong theme #}
+  <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body{% if current_user %} class="role-{{ current_user.css_role }}"{% endif %}>
+  <header class="site-header">
+    <nav class="navbar" aria-label="Main">
+      <a class="brand" href="{{ url_for(current_user.home_endpoint if current_user else 'auth.login') }}">
+        <span>Ashford Legal<small>{{ current_user.role_label ~ " Portal" if current_user else "Law Firm Portal" }}</small></span>
+      </a>
+      <button type="button" class="nav-toggle" aria-expanded="false" aria-controls="nav-menu">Menu</button>
+      <div class="nav-menu" id="nav-menu">
+        <div class="nav-sections">
+          {% if current_user %}
+          <p class="nav-heading">Dashboard</p>
+          <ul class="nav-links">
+            <li><a href="{{ url_for(current_user.home_endpoint) }}">{{ icon("home") }}Home</a></li>
+            <li><a href="{{ url_for('dashboard.index') }}">{{ icon("chart") }}Case dashboard</a></li>
+          </ul>
+          <p class="nav-heading">{{ "Management" if current_user.role == 'admin' else "Work" }}</p>
+          <ul class="nav-links">
+            {% set fresh = 0 if seen_now else new_booking_count() %}
+            <li><a href="{{ url_for('consultations.index') }}">{{ icon("calendar") }}Consultations{% if fresh %} <span class="badge badge-pending">{{ fresh }} new</span>{% endif %}</a></li>
+            {# Role-specific links: admin, client, general-attorney, managing-partner #}
+            {% if current_user.home_endpoint == 'partner.home' %}
+              <li><a href="{{ url_for('partner.cases') }}">{{ icon("users") }}Assign cases</a></li>
+              <li><a href="{{ url_for('partner.feedback') }}">{{ icon("star") }}Feedback</a></li>
+              <li><a href="{{ url_for('partner.leave') }}">{{ icon("clock") }}Leave requests</a></li>
+            {% endif %}
+            {% if current_user.role == 'admin' %}
+              <li><a href="{{ url_for('admin.case_types') }}">{{ icon("tag") }}Case types</a></li>
+              <li><a href="{{ url_for('admin.lawyers') }}">{{ icon("users") }}Lawyers</a></li>
+              <li><a href="{{ url_for('admin.clients') }}">{{ icon("users") }}Clients</a></li>
+              <li><a href="{{ url_for('payments.admin_list') }}">{{ icon("card") }}Payments</a></li>
+              <li><a href="{{ url_for('account.reset') }}">{{ icon("users") }}Reset passwords</a></li>
+            {% elif current_user.role == 'client' %}
+              <li><a href="{{ url_for('cases.index') }}">{{ icon("folder") }}Cases</a></li>
+              <li><a href="{{ url_for('doc_reviews.index') }}">{{ icon("file") }}Doc reviews</a></li>
+              <li><a href="{{ url_for('payments.client_due') }}">{{ icon("card") }}Invoices due</a></li>
+            {% elif current_user.lawyer_type == 'General Attorney' %}
+              <li><a href="{{ url_for('attorney.reviews') }}">{{ icon("file") }}Doc reviews</a></li>
+              <li><a href="{{ url_for('attorney.leave') }}">{{ icon("clock") }}Leave</a></li>
+            {% endif %}
+          </ul>
+          {% endif %}
+        </div>
+        <div class="nav-user">
+          {% if current_user %}
+            <div class="user-info">
+              <span class="avatar" aria-hidden="true">{{ current_user.name[:1]|upper }}</span>
+              <span><span class="user-name">{{ current_user.name }}</span><span class="role-badge">{{ current_user.role_label }}</span></span>
+            </div>
+            <a href="{{ url_for('account.password') }}">Change password</a>
+            <form method="post" action="{{ url_for('auth.logout') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-link">{{ icon("logout") }}Sign out</button>
+            </form>
+          {% else %}
+            {{ theme_button() }}
+            {% if request.endpoint != 'auth.login' %}<a href="{{ url_for('auth.login') }}">Log in</a>{% endif %}
+          {% endif %}
+        </div>
+      </div>
+    </nav>
+  </header>
+
+  {% if current_user %}
+  <div class="topbar">
+    <button type="button" class="icon-button sidebar-toggle" aria-label="Show or hide the sidebar" aria-expanded="true">{{ icon("panel") }}</button>
+    <span class="topbar-title">{{ self.title() }}</span>
+    {{ theme_button() }}
+  </div>
+  {% endif %}
+
+  {% block main %}
+  <main class="container">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="flash flash-{{ category }}" role="status">
+          <span>{{ message }}</span>
+          <button type="button" class="flash-close" aria-label="Dismiss">&times;</button>
+        </div>
+      {% endfor %}
+    {% endwith %}
+    {% if current_user and current_user.role == 'lawyer' and not seen_now %}{% set fresh = new_booking_count() %}{% if fresh %}
+      <div class="flash flash-info" role="status"><span>You have {{ fresh }} new consultation booking{{ "s" if fresh > 1 }}. <a href="{{ url_for('consultations.index') }}">View</a></span></div>
+    {% endif %}{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  {% endblock %}
+
+  <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+</body>
+</html>

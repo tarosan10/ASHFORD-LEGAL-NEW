@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block main %}
+<main class="login-split">
+  <div class="login-panel">
+    <div class="login-lockup">
+    <svg class="login-columns" viewBox="0 0 400 242" fill="none" stroke="currentColor" aria-hidden="true">
+      <path d="M10 150h66M10 150V240M21 150V240M32 150V240M43 150V240M54 150V240M65 150V240M76 150V240M88 90h66M88 90V240M99 90V240M110 90V240M121 90V240M132 90V240M143 90V240M154 90V240M167 20h66M167 20V240M178 20V240M189 20V240M200 20V240M211 20V240M222 20V240M233 20V240M246 90h66M246 90V240M257 90V240M268 90V240M279 90V240M290 90V240M301 90V240M312 90V240M324 150h66M324 150V240M335 150V240M346 150V240M357 150V240M368 150V240M379 150V240M390 150V240M0 240h400"/>
+    </svg>
+    <p class="login-wordmark">Ashford Legal</p>
+    <p class="login-motto">Counsel for business</p>
+    </div>
+  </div>
+  <section class="login-side">
+    <div class="login-form">
+      <h1>Welcome back</h1>
+      {% for category, message in get_flashed_messages(with_categories=true) %}
+        <div class="flash flash-{{ category }}" role="status">
+          <span>{{ message }}</span>
+          <button type="button" class="flash-close" aria-label="Dismiss">&times;</button>
+        </div>
+      {% endfor %}
+      <form method="post" action="{{ url_for('auth.login') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label for="email">Email</label>
+        <input type="email" id="email" name="email" value="{{ email }}" maxlength="255"
+               autocomplete="username" required autofocus>
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password" autocomplete="current-password" required>
+        <button type="submit" class="btn btn-primary">Sign in</button>
+      </form>
+      <p class="muted">Forgot your password? Ask the firm’s Admin to reset it.</p>
+    </div>
+  </section>
+</main>
+{% endblock %}

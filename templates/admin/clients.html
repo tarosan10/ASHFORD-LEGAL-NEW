@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Clients{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Clients</h1>
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>Company</th><th>Contact</th><th>Address</th><th>Phone</th></tr></thead>
+    <tbody>{% for c in clients %}<tr><td>{{ c.company_name }}</td><td>{{ c.name }}<br><span class="muted">{{ c.email }}</span></td>
+      <td>{{ c.company_address }}</td><td>{{ c.contact_phone }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <h2>Register a client</h2>
+  <form method="post" action="{{ url_for('admin.clients') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% for key, label, size in fields %}
+    <label for="{{ key }}">{{ label }}</label>
+    <input type="{{ 'email' if key == 'email' else 'text' }}" id="{{ key }}" name="{{ key }}" maxlength="{{ size }}" required value="{{ form[key] }}">
+    {% endfor %}
+    <label for="password">Temporary password (8+ characters)</label>
+    <input type="password" id="password" name="password" minlength="8" required>
+    <button type="submit" class="btn btn-primary">Register client</button>
+  </form>
+</section>
+{% endblock %}

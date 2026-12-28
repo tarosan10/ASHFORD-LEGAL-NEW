@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Leave{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Apply for leave</h1>
+  <p class="muted">Leave policy: a General Attorney may apply for sudden sickness, a family emergency or any other valid reason. If the Managing Partner approves it, your Ongoing cases are reassigned to another attorney.</p>
+  <form method="post" action="{{ url_for('attorney.leave') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="start_date">Start date</label>
+    <input type="date" id="start_date" name="start_date" required value="{{ start }}">
+    <label for="end_date">End date</label>
+    <input type="date" id="end_date" name="end_date" required value="{{ end }}">
+    {% for n in range(3) %}
+    <label for="reason-{{ n }}">Reason {{ n + 1 }}{% if n %} (optional){% endif %}</label>
+    <input type="text" id="reason-{{ n }}" name="reason" maxlength="255" {% if not n %}required{% endif %} value="{{ reasons[n] if n < reasons|length else '' }}">
+    {% endfor %}
+    <button type="submit" class="btn btn-primary">Submit request</button>
+  </form>
+  <h2>My requests</h2>
+  {% if requests %}
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>From</th><th>To</th><th>Reasons</th><th>Status</th></tr></thead>
+    <tbody>{% for r in requests %}<tr><td>{{ r.start_date }}</td><td>{{ r.end_date }}</td><td>{{ r.reasons|join(", ") }}</td>
+      <td><span class="badge badge-{{ r.status|lower }}">{{ r.status }}</span>{% if r.rejection_reason %}<p class="muted">Reason: {{ r.rejection_reason }}</p>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">No leave requests yet.</p>{% endif %}
+</section>
+{% endblock %}

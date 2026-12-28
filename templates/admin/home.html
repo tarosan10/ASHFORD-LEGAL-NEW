@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% block title %}Admin home{% endblock %}
+{% block content %}
+<header class="welcome">
+  <h1>Welcome, {{ current_user.name }}</h1>
+  <p>Signed in as <strong>{{ current_user.role_label }}</strong>. Manage the firm’s records and payments.</p>
+</header>
+<nav aria-label="Quick actions">
+  <ul class="actions-grid">
+    <li class="is-primary"><a class="action" href="{{ url_for('payments.admin_list') }}">{{ icon("card") }}<strong>Payments</strong><span>Verify client payments or record an offline one.</span></a></li>
+    <li><a class="action" href="{{ url_for('admin.clients') }}">{{ icon("users") }}<strong>Clients</strong><span>View and register clients.</span></a></li>
+    <li><a class="action" href="{{ url_for('admin.case_types') }}">{{ icon("tag") }}<strong>Case types and fees</strong><span>Set what each case type costs.</span></a></li>
+    <li><a class="action" href="{{ url_for('admin.lawyers') }}">{{ icon("users") }}<strong>Lawyer directory</strong><span>Add or remove lawyers.</span></a></li>
+    <li><a class="action" href="{{ url_for('dashboard.index') }}">{{ icon("chart") }}<strong>Case dashboard</strong><span>All cases and their status.</span></a></li>
+  </ul>
+</nav>
+{% endblock %}

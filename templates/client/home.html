@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% block title %}Client home{% endblock %}
+{% block content %}
+<header class="welcome">
+  <h1>Welcome, {{ current_user.name }}</h1>
+  <p>Signed in as <strong>{{ current_user.role_label }}</strong>. What would you like to do?</p>
+</header>
+<nav aria-label="Quick actions">
+  <ul class="actions-grid">
+    <li class="is-primary"><a class="action" href="{{ url_for('cases.new') }}">{{ icon("folder") }}<strong>Register a case</strong><span>Describe your matter and choose a case type with a fixed fee.</span></a></li>
+    <li><a class="action" href="{{ url_for('cases.index') }}">{{ icon("folder") }}<strong>My cases</strong><span>Check status, attorney and payment.</span></a></li>
+    <li><a class="action" href="{{ url_for('doc_reviews.new') }}">{{ icon("file") }}<strong>Submit a document for review</strong><span>Upload a PDF for an attorney to review.</span></a></li>
+    <li><a class="action" href="{{ url_for('doc_reviews.index') }}">{{ icon("check") }}<strong>My document reviews</strong><span>Follow progress and read feedback.</span></a></li>
+    <li><a class="action" href="{{ url_for('payments.client_due') }}">{{ icon("card") }}<strong>Invoices due</strong><span>See and pay outstanding invoices.</span></a></li>
+  </ul>
+</nav>
+{% endblock %}

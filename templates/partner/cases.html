@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% from "case_documents.html" import links %}
+{% from "leave_badge.html" import on_leave %}
+{% block title %}Assign cases{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Pending cases</h1>
+  {% for c in cases %}
+    <article class="record">
+    <h2>{{ c.title }}</h2>
+    <p class="muted">{{ c.company_name }} | {{ c.type_name }} | filed {{ c.filed_date }} | payment {{ c.payment_status }}</p>
+    <p>{{ c.description }}</p>
+    {{ links(documents.get(c.case_id)) }}
+    <form method="post" action="{{ url_for('partner.assign', case_id=c.case_id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label for="attorney-{{ c.case_id }}">General Attorney</label>
+      <select id="attorney-{{ c.case_id }}" name="attorney_id" required>
+        <option value="">Choose an attorney</option>
+        {% for a in attorneys %}<option value="{{ a.user_id }}">{{ a.name }}{% if a.leave %} ({{ a.leave }}){% endif %}</option>{% endfor %}
+      </select>
+      <button type="submit" class="btn btn-primary">Assign</button>
+    </form>
+    <form method="post" action="{{ url_for('partner.decline', case_id=c.case_id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label for="category-{{ c.case_id }}">Or decline: reason</label>
+      <select id="category-{{ c.case_id }}" name="category" required>
+        <option value="">Choose a reason</option>
+        {% for r in decline_reasons %}<option>{{ r }}</option>{% endfor %}
+      </select>
+      <label for="details-{{ c.case_id }}">Explanation for the client</label>
+      <textarea id="details-{{ c.case_id }}" name="details" rows="2" maxlength="400" required></textarea>
+      <button type="submit" class="btn">Decline case</button>
+    </form>
+    </article>
+  {% else %}
+  <p class="muted">No cases are waiting for assignment.</p>
+  {% endfor %}
+  <h2>Reassign ongoing cases</h2>
+  {% for c in ongoing %}
+    <form method="post" action="{{ url_for('partner.reassign', case_id=c.case_id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label for="move-{{ c.case_id }}">{{ c.title }} (now with {{ c.attorney_name }}){{ on_leave(away_today.get(c.attorney_id)) }}</label>
+      <select id="move-{{ c.case_id }}" name="attorney_id" required>
+        <option value="">Choose a new attorney</option>
+        {% for a in attorneys if a.user_id != c.attorney_id %}<option value="{{ a.user_id }}">{{ a.name }}{% if a.leave %} ({{ a.leave }}){% endif %}</option>{% endfor %}
+      </select>
+      <button type="submit" class="btn">Reassign</button>
+    </form>
+  {% else %}<p class="muted">No ongoing cases.</p>{% endfor %}
+</section>
+{% endblock %}
