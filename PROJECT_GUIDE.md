@@ -2,7 +2,7 @@
 
 Read this top to bottom once, then use it as a map. Keep the code open beside it.
 
-**Contents:** 1 Big picture · 2 Architecture · 3 File map · 4 Core files · 5 Database · 6 Features · 7 Every button · 8 Every URL and function · 9 SQL ideas · 10 Security · 11 Front end · 12 Tests · 13 Making changes · 14 Viva questions · 15 Known limits · 16 Study plan
+**Contents:** 1 Big picture · 2 Architecture · 3 File map · 4 Core files · 5 Database · 6 Features · 7 Every button · 8 Every URL and function · 9 SQL ideas · 10 Security · 11 Front end · 12 Tests · 13 Making changes · 14 Viva questions · 15 Known limits · 16 Study plan · 17 Transactions and ACID
 
 ---
 
@@ -596,3 +596,24 @@ Say these yourself if asked; it shows you understand the system.
 | 6 | Demo script in `README.md` | Run it without notes; answer section 14 aloud |
 
 For each of your own 3 features: open the page, press the button, find the route function, read each query, then look at the rows in phpMyAdmin to see what changed.
+
+---
+
+## 17. Transactions, ACID and concurrency
+
+A **transaction** is a group of statements saved together or not at all. The app connects with `autocommit=False`, then calls `commit()` or `rollback()`.
+
+| ACID | In this project |
+|---|---|
+| Atomicity | Case, invoice and documents are saved together |
+| Consistency | Constraints plus Python checks |
+| Isolation | REPEATABLE READ with `FOR UPDATE` row locks |
+| Durability | InnoDB redo log (full when `innodb_flush_log_at_trx_commit` is 1) |
+
+**Concurrency control:** pessimistic row-level locking (`SELECT ... FOR UPDATE`), guarded `UPDATE`s and `UNIQUE` constraints. The isolation level is InnoDB's default; the code does not set it.
+
+**Example:** two clients book one slot. The first locks the attorney row; the second waits, then sees the booking and is refused.
+
+**Viva line:** "Related statements commit or roll back together, constraints keep the data valid, row locks isolate competing requests, and the redo log makes commits durable."
+
+For theory (isolation levels, anomalies, 2PL, deadlock), see section 15 of `DATABASE_GUIDE.md`.

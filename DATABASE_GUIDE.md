@@ -2,7 +2,7 @@
 
 This is the database companion to `PROJECT_GUIDE.md`. It covers how Flask talks to MySQL, what is in the database, and the SQL you should be able to explain and write.
 
-**Contents:** 1 The connection · 2 Running a query · 3 Fetching to the screen · 4 Saving data · 5 Transactions and locks · 6 Schema and keys · 7 Constraints · 8 EER to tables and normalisation · 9 Queries by feature · 10 SQL basics · 11 Practice queries · 12 phpMyAdmin · 13 Viva questions · 14 Common errors
+**Contents:** 1 The connection · 2 Running a query · 3 Fetching to the screen · 4 Saving data · 5 Transactions and locks · 6 Schema and keys · 7 Constraints · 8 EER to tables and normalisation · 9 Queries by feature · 10 SQL basics · 11 Practice queries · 12 phpMyAdmin · 13 Viva questions · 14 Common errors · 15 Transaction theory
 
 ---
 
@@ -482,3 +482,79 @@ Good demo habit: press a button in the app, then refresh the table and point at 
 | Duplicate entry | a UNIQUE or primary key already has that value |
 | Cannot delete or update a parent row | a foreign key still refers to it |
 | Unread result found | fetch all rows before running the next query |
+
+---
+
+## 15. Transaction theory with project examples
+
+### ACID
+
+| Property | Meaning | In this project |
+|---|---|---|
+| Atomicity | All statements happen, or none | `autocommit=False`, one `commit()`, `rollback()` on failure (`cases.new`) |
+| Consistency | Every commit leaves the data valid | PK, FK, UNIQUE, CHECK, plus Python checks |
+| Isolation | Running transactions do not interfere | REPEATABLE READ, `FOR UPDATE`, guarded `UPDATE` |
+| Durability | Committed data survives a crash | InnoDB redo log |
+
+Some rules, such as no overlapping bookings, are enforced by Python inside a transaction, not by the database. Full durability needs `innodb_flush_log_at_trx_commit = 1`:
+
+```sql
+SHOW VARIABLES LIKE 'innodb_flush_log_at_trx_commit';
+```
+
+### Transaction states
+Active (running statements), Partially committed (last statement done), Committed (saved), Failed (an error), Aborted (rolled back).
+
+### Isolation level
+**REPEATABLE READ**, the InnoDB default. The code does not set one, so a changed server setting would apply. Check it:
+
+```sql
+SELECT @@tx_isolation;          -- MariaDB (XAMPP)
+-- SELECT @@transaction_isolation;   -- MySQL 8
+```
+
+| Level | Dirty read | Non-repeatable read | Phantom read |
+|---|---|---|---|
+| READ UNCOMMITTED | possible | possible | possible |
+| READ COMMITTED | prevented | possible | possible |
+| REPEATABLE READ | prevented | prevented | possible in the standard; InnoDB largely prevents it |
+| SERIALIZABLE | prevented | prevented | prevented |
+
+- **Dirty read:** reading data another transaction has not committed.
+- **Non-repeatable read:** the same row reads differently the second time.
+- **Phantom read:** the same query returns new rows the second time.
+- **Lost update:** two writers overwrite each other.
+
+### Concurrency control
+The project uses **pessimistic, row-level locking**.
+
+| Technique | What it does | Where |
+|---|---|---|
+| `SELECT ... FOR UPDATE` | Exclusive lock until commit or rollback | `consultations.book`, `payments.pay`, `partner.decide_leave`, `partner.assign` |
+| Guarded `UPDATE` | Changes the row only in the expected state | `attorney.accept`, `partner.assign` |
+| `UNIQUE` | Rejects duplicates as a last defence | one payment per invoice, one feedback per case |
+
+- **Shared lock:** others may also read-lock. **Exclusive lock:** no one else may lock or change the row.
+- **Two-phase locking (2PL):** a growing phase takes locks, a shrinking phase releases them. InnoDB holds them to commit (strict 2PL).
+- **MVCC:** ordinary `SELECT`s read a snapshot and take no locks.
+- **Deadlock:** two transactions each wait for the other. InnoDB detects it and rolls one back. This app does not retry, so that user would see the error page and must try again.
+- **Serializable schedule:** its result equals running the transactions one after another.
+
+### A schedule to explain
+Two clients book the same attorney and time.
+
+| Step | Client A | Client B |
+|---|---|---|
+| 1 | locks the attorney row | |
+| 2 | | asks for the same lock and waits |
+| 3 | finds the slot free, inserts, commits | |
+| 4 | | gets the lock, finds the booking, is refused |
+
+### Likely questions
+**Which concurrency control did you use?** Row-level locking with `FOR UPDATE`, under REPEATABLE READ.
+
+**Why not SERIALIZABLE?** It locks more and slows users down; locking the few contested rows is enough here.
+
+**What if the server crashes in the middle of a transaction?** On restart InnoDB undoes uncommitted changes and keeps committed ones.
+
+**Do you use savepoints?** No. Each transaction is committed or rolled back as a whole.
