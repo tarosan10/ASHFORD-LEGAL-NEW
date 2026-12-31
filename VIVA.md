@@ -17,10 +17,10 @@ File: `routes/admin.py`
 ### `case_types`
 List every case type with its fee and how many cases use it.
 
-LEFT JOIN keeps types with no cases; COUNT(c.case_id) is then 0.
+LEFT JOIN keeps types with no cases; COUNT(cas.case_id) is then 0.
 
 ```sql
-SELECT t.type_id, t.type_name, t.fee, COUNT(c.case_id) AS cases FROM CASE_TYPE t LEFT JOIN `CASE` c ON c.type_id = t.type_id GROUP BY t.type_id, t.type_name, t.fee ORDER BY t.type_name
+SELECT ctype.type_id, ctype.type_name, ctype.fee, COUNT(cas.case_id) AS case_count FROM CASE_TYPE ctype LEFT JOIN `CASE` cas ON cas.type_id = ctype.type_id GROUP BY ctype.type_id, ctype.type_name, ctype.fee ORDER BY ctype.type_name
 ```
 
 ### `save_case_type`
@@ -90,7 +90,7 @@ INSERT INTO LAWYER_EXPERTISE (user_id, field_of_expertise) VALUES (%s, %s)
 Every lawyer with name, email, type and salary (this page is Admin only).
 
 ```sql
-SELECT l.user_id, u.name, u.email, r.lawyer_type, l.monthly_salary, l.registration_number, g.desk_number, m.appointed_date FROM LAWYER l JOIN `USER` u ON u.user_id = l.user_id JOIN USER_ROLE r ON r.user_id = l.user_id AND r.role = 'lawyer' LEFT JOIN GENERAL_ATTORNEY g ON g.user_id = l.user_id LEFT JOIN MANAGING_PARTNER m ON m.user_id = l.user_id ORDER BY u.name
+SELECT law.user_id, law_user.name, law_user.email, urole.lawyer_type, law.monthly_salary, law.registration_number, gatt.desk_number, mpart.appointed_date FROM LAWYER law JOIN `USER` law_user ON law_user.user_id = law.user_id JOIN USER_ROLE urole ON urole.user_id = law.user_id AND urole.role = 'lawyer' LEFT JOIN GENERAL_ATTORNEY gatt ON gatt.user_id = law.user_id LEFT JOIN MANAGING_PARTNER mpart ON mpart.user_id = law.user_id ORDER BY law_user.name
 ```
 
 All expertise rows, grouped per lawyer below.
@@ -168,7 +168,7 @@ INSERT INTO CLIENT (user_id, company_name, company_address, contact_phone) VALUE
 Every client with their login details and company (no password hash).
 
 ```sql
-SELECT u.name, u.email, c.company_name, c.company_address, c.contact_phone FROM CLIENT c JOIN `USER` u ON u.user_id = c.user_id ORDER BY c.company_name
+SELECT cli_user.name, cli_user.email, cli.company_name, cli.company_address, cli.contact_phone FROM CLIENT cli JOIN `USER` cli_user ON cli_user.user_id = cli.user_id ORDER BY cli.company_name
 ```
 
 ## Features 4 and 13, case documents
@@ -180,14 +180,14 @@ List the logged-in client's own cases.
 Only this client's cases. JOIN gives the type name and the invoice; LEFT JOIN keeps Pending cases, which have no attorney yet.
 
 ```sql
-SELECT c.case_id, c.title, c.status, c.decline_reason, c.filed_date, t.type_name,
-       i.amount, i.status AS payment_status, u.name AS attorney_name
-FROM `CASE` c
-JOIN CASE_TYPE t ON t.type_id = c.type_id
-JOIN INVOICE i ON i.invoice_id = c.invoice_id
-LEFT JOIN `USER` u ON u.user_id = c.attorney_id
-WHERE c.client_id = %s
-ORDER BY c.filed_date DESC, c.case_id DESC
+SELECT cas.case_id, cas.title, cas.status, cas.decline_reason, cas.filed_date, ctype.type_name,
+       inv.amount, inv.status AS payment_status, att_user.name AS attorney_name
+FROM `CASE` cas
+JOIN CASE_TYPE ctype ON ctype.type_id = cas.type_id
+JOIN INVOICE inv ON inv.invoice_id = cas.invoice_id
+LEFT JOIN `USER` att_user ON att_user.user_id = cas.attorney_id
+WHERE cas.client_id = %s
+ORDER BY cas.filed_date DESC, cas.case_id DESC
 ```
 
 ### `new`
@@ -250,13 +250,13 @@ INSERT INTO FEEDBACK (rating, `comment`, given_at, case_id) VALUES (%s, %s, NOW(
 Names only, never the file data. A client gets their own cases, a General Attorney the cases assigned to them, the Managing Partner all. Admin gets none.
 
 ```sql
-SELECT d.document_id, d.case_id, d.document_name
-FROM CASE_DOCUMENT d
-JOIN `CASE` c ON c.case_id = d.case_id
+SELECT cdoc.document_id, cdoc.case_id, cdoc.document_name
+FROM CASE_DOCUMENT cdoc
+JOIN `CASE` cas ON cas.case_id = cdoc.case_id
 WHERE %s = 'Managing Partner'
-   OR (%s = 'client' AND c.client_id = %s)
-   OR (%s = 'General Attorney' AND c.attorney_id = %s)
-ORDER BY d.document_id
+   OR (%s = 'client' AND cas.client_id = %s)
+   OR (%s = 'General Attorney' AND cas.attorney_id = %s)
+ORDER BY cdoc.document_id
 ```
 
 ### `case_document`
@@ -265,13 +265,13 @@ Download one case document (404 unless the viewer may see that case).
 The same visibility rule is part of the WHERE clause, so changing the ID in the URL cannot open someone else's file.
 
 ```sql
-SELECT d.document_name, d.document_data
-FROM CASE_DOCUMENT d
-JOIN `CASE` c ON c.case_id = d.case_id
-WHERE d.document_id = %s
+SELECT cdoc.document_name, cdoc.document_data
+FROM CASE_DOCUMENT cdoc
+JOIN `CASE` cas ON cas.case_id = cdoc.case_id
+WHERE cdoc.document_id = %s
   AND (%s = 'Managing Partner'
-       OR (%s = 'client' AND c.client_id = %s)
-       OR (%s = 'General Attorney' AND c.attorney_id = %s))
+       OR (%s = 'client' AND cas.client_id = %s)
+       OR (%s = 'General Attorney' AND cas.attorney_id = %s))
 ```
 
 ## Features 5, 9, reassignment and feedback view
@@ -283,13 +283,13 @@ Give each upcoming booking in the leave dates to a free colleague, or remove it.
 Bookings of this attorney inside the leave that have not started yet.
 
 ```sql
-SELECT k.consultation_id, k.consult_date, k.start_time, k.end_time, k.client_id, c.company_name, c.contact_phone FROM CONSULTATION k JOIN CLIENT c ON c.user_id = k.client_id WHERE k.lawyer_id = %s AND k.consult_date BETWEEN %s AND %s AND (k.consult_date > %s OR (k.consult_date = %s AND k.start_time > %s)) FOR UPDATE
+SELECT cons.consultation_id, cons.consult_date, cons.start_time, cons.end_time, cons.client_id, cli.company_name, cli.contact_phone FROM CONSULTATION cons JOIN CLIENT cli ON cli.user_id = cons.client_id WHERE cons.lawyer_id = %s AND cons.consult_date BETWEEN %s AND %s AND (cons.consult_date > %s OR (cons.consult_date = %s AND cons.start_time > %s)) FOR UPDATE
 ```
 
 One General Attorney who is not on leave that day and not booked at that time.
 
 ```sql
-SELECT g.user_id, u.name FROM GENERAL_ATTORNEY g JOIN `USER` u ON u.user_id = g.user_id WHERE g.user_id <> %s AND NOT EXISTS (SELECT 1 FROM LEAVE_REQUEST l WHERE l.attorney_id = g.user_id AND l.status = 'Approved' AND %s BETWEEN l.start_date AND l.end_date) AND NOT EXISTS (SELECT 1 FROM CONSULTATION k WHERE k.lawyer_id = g.user_id AND k.consult_date = %s AND k.start_time < %s AND k.end_time > %s) ORDER BY g.user_id LIMIT 1 FOR UPDATE
+SELECT gatt.user_id, att_user.name FROM GENERAL_ATTORNEY gatt JOIN `USER` att_user ON att_user.user_id = gatt.user_id WHERE gatt.user_id <> %s AND NOT EXISTS (SELECT 1 FROM LEAVE_REQUEST lreq WHERE lreq.attorney_id = gatt.user_id AND lreq.status = 'Approved' AND %s BETWEEN lreq.start_date AND lreq.end_date) AND NOT EXISTS (SELECT 1 FROM CONSULTATION cons WHERE cons.lawyer_id = gatt.user_id AND cons.consult_date = %s AND cons.start_time < %s AND cons.end_time > %s) ORDER BY gatt.user_id LIMIT 1 FOR UPDATE
 ```
 
 Remove the old booking.
@@ -330,7 +330,7 @@ Decline a Pending case with a reason, and settle its invoice.
 Lock the case and its invoice so no payment can change in the middle.
 
 ```sql
-SELECT i.invoice_id, i.status FROM `CASE` c JOIN INVOICE i ON i.invoice_id = c.invoice_id WHERE c.case_id = %s AND c.status = 'Pending' FOR UPDATE
+SELECT inv.invoice_id, inv.status FROM `CASE` cas JOIN INVOICE inv ON inv.invoice_id = cas.invoice_id WHERE cas.case_id = %s AND cas.status = 'Pending' FOR UPDATE
 ```
 
 Is there a payment the Admin has not checked yet?
@@ -357,20 +357,20 @@ List Pending cases with a dropdown of General Attorneys.
 Pending cases, oldest first, with client company, type and payment status.
 
 ```sql
-SELECT c.case_id, c.title, c.description, c.filed_date, cl.company_name,
-       t.type_name, i.status AS payment_status
-FROM `CASE` c
-JOIN CLIENT cl ON cl.user_id = c.client_id
-JOIN CASE_TYPE t ON t.type_id = c.type_id
-JOIN INVOICE i ON i.invoice_id = c.invoice_id
-WHERE c.status = 'Pending'
-ORDER BY c.filed_date, c.case_id
+SELECT cas.case_id, cas.title, cas.description, cas.filed_date, cli.company_name,
+       ctype.type_name, inv.status AS payment_status
+FROM `CASE` cas
+JOIN CLIENT cli ON cli.user_id = cas.client_id
+JOIN CASE_TYPE ctype ON ctype.type_id = cas.type_id
+JOIN INVOICE inv ON inv.invoice_id = cas.invoice_id
+WHERE cas.status = 'Pending'
+ORDER BY cas.filed_date, cas.case_id
 ```
 
 Every General Attorney (the name comes from USER).
 
 ```sql
-SELECT g.user_id, u.name FROM GENERAL_ATTORNEY g JOIN `USER` u ON u.user_id = g.user_id ORDER BY u.name
+SELECT gatt.user_id, att_user.name FROM GENERAL_ATTORNEY gatt JOIN `USER` att_user ON att_user.user_id = gatt.user_id ORDER BY att_user.name
 ```
 
 Approved leave that has not ended yet, shown next to each name.
@@ -382,7 +382,7 @@ SELECT attorney_id, start_date, end_date FROM LEAVE_REQUEST WHERE status = 'Appr
 Ongoing cases with their current attorney, for reassignment.
 
 ```sql
-SELECT c.case_id, c.title, c.attorney_id, u.name AS attorney_name FROM `CASE` c JOIN `USER` u ON u.user_id = c.attorney_id WHERE c.status = 'Ongoing' ORDER BY c.case_id
+SELECT cas.case_id, cas.title, cas.attorney_id, att_user.name AS attorney_name FROM `CASE` cas JOIN `USER` att_user ON att_user.user_id = cas.attorney_id WHERE cas.status = 'Ongoing' ORDER BY cas.case_id
 ```
 
 ### `assign`
@@ -411,24 +411,24 @@ Feature 13: client feedback per attorney, visible to the Managing Partner only.
 Average rating and number of reviews for each attorney. FEEDBACK has no attorney column, so it is joined to CASE to find who handled the case.
 
 ```sql
-SELECT c.attorney_id, u.name AS attorney_name, AVG(f.rating) AS average, COUNT(*) AS total
-FROM FEEDBACK f
-JOIN `CASE` c ON c.case_id = f.case_id
-JOIN `USER` u ON u.user_id = c.attorney_id
-GROUP BY c.attorney_id, u.name
-ORDER BY average DESC
+SELECT cas.attorney_id, att_user.name AS attorney_name, AVG(fb.rating) AS average_rating, COUNT(*) AS rating_count
+FROM FEEDBACK fb
+JOIN `CASE` cas ON cas.case_id = fb.case_id
+JOIN `USER` att_user ON att_user.user_id = cas.attorney_id
+GROUP BY cas.attorney_id, att_user.name
+ORDER BY average_rating DESC
 ```
 
 Every review with its case, client company and attorney, newest first.
 
 ```sql
-SELECT u.name AS attorney_name, c.title, cl.company_name,
-       f.rating, f.`comment`, f.given_at
-FROM FEEDBACK f
-JOIN `CASE` c ON c.case_id = f.case_id
-JOIN CLIENT cl ON cl.user_id = c.client_id
-JOIN `USER` u ON u.user_id = c.attorney_id
-ORDER BY f.given_at DESC
+SELECT att_user.name AS attorney_name, cas.title, cli.company_name,
+       fb.rating, fb.`comment`, fb.given_at
+FROM FEEDBACK fb
+JOIN `CASE` cas ON cas.case_id = fb.case_id
+JOIN CLIENT cli ON cli.user_id = cas.client_id
+JOIN `USER` att_user ON att_user.user_id = cas.attorney_id
+ORDER BY fb.given_at DESC
 ```
 
 ### `leave`
@@ -437,25 +437,25 @@ Feature 9: the Pending leave requests.
 Pending requests with the attorney's name, earliest start date first.
 
 ```sql
-SELECT l.leave_id, l.start_date, l.end_date, l.attorney_id, u.name AS attorney_name FROM LEAVE_REQUEST l JOIN `USER` u ON u.user_id = l.attorney_id WHERE l.status = 'Pending' ORDER BY l.start_date, l.leave_id
+SELECT lreq.leave_id, lreq.start_date, lreq.end_date, lreq.attorney_id, att_user.name AS attorney_name FROM LEAVE_REQUEST lreq JOIN `USER` att_user ON att_user.user_id = lreq.attorney_id WHERE lreq.status = 'Pending' ORDER BY lreq.start_date, lreq.leave_id
 ```
 
 The reasons belonging to those Pending requests.
 
 ```sql
-SELECT r.leave_id, r.reason FROM LEAVE_REASONS r JOIN LEAVE_REQUEST l ON l.leave_id = r.leave_id WHERE l.status = 'Pending'
+SELECT lrsn.leave_id, lrsn.reason FROM LEAVE_REASONS lrsn JOIN LEAVE_REQUEST lreq ON lreq.leave_id = lrsn.leave_id WHERE lreq.status = 'Pending'
 ```
 
 Ongoing cases of the attorneys who have a Pending request.
 
 ```sql
-SELECT DISTINCT c.case_id, c.title, c.attorney_id FROM `CASE` c JOIN LEAVE_REQUEST l ON l.attorney_id = c.attorney_id WHERE c.status = 'Ongoing' AND l.status = 'Pending'
+SELECT DISTINCT cas.case_id, cas.title, cas.attorney_id FROM `CASE` cas JOIN LEAVE_REQUEST lreq ON lreq.attorney_id = cas.attorney_id WHERE cas.status = 'Ongoing' AND lreq.status = 'Pending'
 ```
 
 Attorneys free to take over (no current or upcoming approved leave).
 
 ```sql
-SELECT g.user_id, u.name FROM GENERAL_ATTORNEY g JOIN `USER` u ON u.user_id = g.user_id WHERE NOT EXISTS (SELECT 1 FROM LEAVE_REQUEST l WHERE l.attorney_id = g.user_id AND l.status = 'Approved' AND l.end_date >= CURDATE()) ORDER BY u.name
+SELECT gatt.user_id, att_user.name FROM GENERAL_ATTORNEY gatt JOIN `USER` att_user ON att_user.user_id = gatt.user_id WHERE NOT EXISTS (SELECT 1 FROM LEAVE_REQUEST lreq WHERE lreq.attorney_id = gatt.user_id AND lreq.status = 'Approved' AND lreq.end_date >= CURDATE()) ORDER BY att_user.name
 ```
 
 ### `decide_leave`
@@ -464,7 +464,7 @@ Feature 9: approve or reject one Pending request.
 Which attorney and dates? Lock the request, then the attorney, so no booking can slip in while we check.
 
 ```sql
-SELECT attorney_id, start_date, end_date FROM LEAVE_REQUEST WHERE leave_id = %s FOR UPDATE
+SELECT attorney_id, start_date, end_date FROM LEAVE_REQUEST WHERE leave_id = %s AND status = 'Pending' FOR UPDATE
 ```
 
 Same lock that booking takes.
@@ -494,12 +494,12 @@ List the logged-in client's own doc reviews with their invoice status.
 Only this client's reviews (client_id = session user), newest first, joined to the invoice so the payment status shows next to the review.
 
 ```sql
-SELECT d.review_id, d.title, d.status, d.submitted_at,
-       i.invoice_id, i.amount, i.status AS payment_status
-FROM DOC_REVIEW d
-JOIN INVOICE i ON i.invoice_id = d.invoice_id
-WHERE d.client_id = %s
-ORDER BY d.submitted_at DESC, d.review_id DESC
+SELECT rev.review_id, rev.title, rev.status, rev.submitted_at,
+       inv.invoice_id, inv.amount, inv.status AS payment_status
+FROM DOC_REVIEW rev
+JOIN INVOICE inv ON inv.invoice_id = rev.invoice_id
+WHERE rev.client_id = %s
+ORDER BY rev.submitted_at DESC, rev.review_id DESC
 ```
 
 ### `new`
@@ -523,14 +523,14 @@ Show one of the logged-in client's reviews (404 for anyone else's).
 client_id in the WHERE clause means a client can only open their own review; LEFT JOIN USER gives the reviewer's name, or NULL before an attorney accepts.
 
 ```sql
-SELECT d.review_id, d.title, d.document_name, LENGTH(d.document_data) AS document_size,
-       d.status, d.submitted_at, d.feedback, d.completed_at,
-       i.invoice_id, i.amount, i.status AS payment_status,
-       u.name AS attorney_name
-FROM DOC_REVIEW d
-JOIN INVOICE i ON i.invoice_id = d.invoice_id
-LEFT JOIN `USER` u ON u.user_id = d.attorney_id
-WHERE d.review_id = %s AND d.client_id = %s
+SELECT rev.review_id, rev.title, rev.document_name, LENGTH(rev.document_data) AS document_size,
+       rev.status, rev.submitted_at, rev.feedback, rev.completed_at,
+       inv.invoice_id, inv.amount, inv.status AS payment_status,
+       att_user.name AS attorney_name
+FROM DOC_REVIEW rev
+JOIN INVOICE inv ON inv.invoice_id = rev.invoice_id
+LEFT JOIN `USER` att_user ON att_user.user_id = rev.attorney_id
+WHERE rev.review_id = %s AND rev.client_id = %s
 ```
 
 ### `document`
@@ -551,22 +551,22 @@ List the paid Pending reviews anyone can accept, and the reviews this attorney t
 Available reviews: Pending AND the invoice is Paid (join on INVOICE). Pending reviews whose payment is not verified yet never appear here.
 
 ```sql
-SELECT d.review_id, d.title, d.submitted_at, c.company_name
-FROM DOC_REVIEW d
-JOIN INVOICE i ON i.invoice_id = d.invoice_id
-JOIN CLIENT c ON c.user_id = d.client_id
-WHERE d.status = 'Pending' AND i.status = 'Paid'
-ORDER BY d.submitted_at, d.review_id
+SELECT rev.review_id, rev.title, rev.submitted_at, cli.company_name
+FROM DOC_REVIEW rev
+JOIN INVOICE inv ON inv.invoice_id = rev.invoice_id
+JOIN CLIENT cli ON cli.user_id = rev.client_id
+WHERE rev.status = 'Pending' AND inv.status = 'Paid'
+ORDER BY rev.submitted_at, rev.review_id
 ```
 
 Reviews this attorney accepted: In Review first, then Completed.
 
 ```sql
-SELECT d.review_id, d.title, d.status, d.submitted_at, d.completed_at, c.company_name
-FROM DOC_REVIEW d
-JOIN CLIENT c ON c.user_id = d.client_id
-WHERE d.attorney_id = %s
-ORDER BY (d.status = 'Completed'), d.submitted_at, d.review_id
+SELECT rev.review_id, rev.title, rev.status, rev.submitted_at, rev.completed_at, cli.company_name
+FROM DOC_REVIEW rev
+JOIN CLIENT cli ON cli.user_id = rev.client_id
+WHERE rev.attorney_id = %s
+ORDER BY (rev.status = 'Completed'), rev.submitted_at, rev.review_id
 ```
 
 ### `review`
@@ -575,16 +575,16 @@ Show one review: a paid Pending one (to decide) or one this attorney took.
 Visibility rule in one WHERE: (Pending and Paid) OR assigned to me. Anything else (unpaid, or another attorney's) is treated as not found.
 
 ```sql
-SELECT d.review_id, d.title, d.document_name, LENGTH(d.document_data) AS document_size,
-       d.status, d.submitted_at,
-       d.feedback, d.completed_at, d.attorney_id,
-       c.company_name, u.name AS client_name
-FROM DOC_REVIEW d
-JOIN INVOICE i ON i.invoice_id = d.invoice_id
-JOIN CLIENT c ON c.user_id = d.client_id
-JOIN `USER` u ON u.user_id = d.client_id
-WHERE d.review_id = %s
-  AND ((d.status = 'Pending' AND i.status = 'Paid') OR d.attorney_id = %s)
+SELECT rev.review_id, rev.title, rev.document_name, LENGTH(rev.document_data) AS document_size,
+       rev.status, rev.submitted_at,
+       rev.feedback, rev.completed_at, rev.attorney_id,
+       cli.company_name, cli_user.name AS client_name
+FROM DOC_REVIEW rev
+JOIN INVOICE inv ON inv.invoice_id = rev.invoice_id
+JOIN CLIENT cli ON cli.user_id = rev.client_id
+JOIN `USER` cli_user ON cli_user.user_id = rev.client_id
+WHERE rev.review_id = %s
+  AND ((rev.status = 'Pending' AND inv.status = 'Paid') OR rev.attorney_id = %s)
 ```
 
 ### `document`
@@ -593,11 +593,11 @@ Download the client's PDF. Same visibility rule as the review page.
 Only a paid Pending review, or one assigned to this attorney, can be downloaded.
 
 ```sql
-SELECT d.document_name, d.document_data
-FROM DOC_REVIEW d
-JOIN INVOICE i ON i.invoice_id = d.invoice_id
-WHERE d.review_id = %s
-  AND ((d.status = 'Pending' AND i.status = 'Paid') OR d.attorney_id = %s)
+SELECT rev.document_name, rev.document_data
+FROM DOC_REVIEW rev
+JOIN INVOICE inv ON inv.invoice_id = rev.invoice_id
+WHERE rev.review_id = %s
+  AND ((rev.status = 'Pending' AND inv.status = 'Paid') OR rev.attorney_id = %s)
 ```
 
 ### `accept`
@@ -642,7 +642,7 @@ Mark one of the logged-in attorney's Ongoing cases as Done.
 Guarded UPDATE: changes a row only if the case is assigned to this attorney AND is still Ongoing. Otherwise 0 rows change.
 
 ```sql
-UPDATE `CASE` SET status = 'Done' WHERE case_id = %s AND attorney_id = %s AND status = 'Ongoing' AND EXISTS (SELECT 1 FROM INVOICE i WHERE i.invoice_id = `CASE`.invoice_id AND i.status = 'Paid')
+UPDATE `CASE` SET status = 'Done' WHERE case_id = %s AND attorney_id = %s AND status = 'Ongoing' AND EXISTS (SELECT 1 FROM INVOICE inv WHERE inv.invoice_id = `CASE`.invoice_id AND inv.status = 'Paid')
 ```
 
 ### `leave`
@@ -681,7 +681,7 @@ SELECT leave_id, start_date, end_date, status, rejection_reason FROM LEAVE_REQUE
 The reasons of my own requests only (joined to filter by attorney).
 
 ```sql
-SELECT r.leave_id, r.reason FROM LEAVE_REASONS r JOIN LEAVE_REQUEST l ON l.leave_id = r.leave_id WHERE l.attorney_id = %s
+SELECT lrsn.leave_id, lrsn.reason FROM LEAVE_REASONS lrsn JOIN LEAVE_REQUEST lreq ON lreq.leave_id = lrsn.leave_id WHERE lreq.attorney_id = %s
 ```
 
 ## Feature 10
@@ -693,18 +693,18 @@ Cases with client, attorney, case status and payment status.
 One row per case. CLIENT, USER (client's name) and INVOICE always exist, so JOIN. A Pending case has no attorney, so LEFT JOIN keeps it in the list. The WHERE clause limits rows by role: Admin and Managing Partner see all, a client sees their own cases, a General Attorney the cases they handle. LAWYER is not joined, so salary is never read.
 
 ```sql
-SELECT c.case_id, c.title, c.status, c.attorney_id,
-       cl.company_name, cu.name AS client_name,
-       au.name AS attorney_name, i.status AS payment_status
-FROM `CASE` c
-JOIN CLIENT cl ON cl.user_id = c.client_id
-JOIN `USER` cu ON cu.user_id = cl.user_id
-JOIN INVOICE i ON i.invoice_id = c.invoice_id
-LEFT JOIN `USER` au ON au.user_id = c.attorney_id
+SELECT cas.case_id, cas.title, cas.status, cas.attorney_id,
+       cli.company_name, cli_user.name AS client_name,
+       att_user.name AS attorney_name, inv.status AS payment_status
+FROM `CASE` cas
+JOIN CLIENT cli ON cli.user_id = cas.client_id
+JOIN `USER` cli_user ON cli_user.user_id = cli.user_id
+JOIN INVOICE inv ON inv.invoice_id = cas.invoice_id
+LEFT JOIN `USER` att_user ON att_user.user_id = cas.attorney_id
 WHERE %s IN ('admin', 'Managing Partner')
-   OR (%s = 'client' AND c.client_id = %s)
-   OR (%s = 'General Attorney' AND c.attorney_id = %s)
-ORDER BY c.case_id DESC
+   OR (%s = 'client' AND cas.client_id = %s)
+   OR (%s = 'General Attorney' AND cas.attorney_id = %s)
+ORDER BY cas.case_id DESC
 ```
 
 ## Feature 11
@@ -725,7 +725,7 @@ The slot list for every General Attorney, and the viewer's own consultations.
 Only General Attorneys can be booked; the Managing Partner is not listed.
 
 ```sql
-SELECT g.user_id, u.name FROM GENERAL_ATTORNEY g JOIN `USER` u ON u.user_id = g.user_id ORDER BY u.name
+SELECT gatt.user_id, att_user.name FROM GENERAL_ATTORNEY gatt JOIN `USER` att_user ON att_user.user_id = gatt.user_id ORDER BY att_user.name
 ```
 
 Every booking from today on. They decide which slots are taken.
@@ -743,15 +743,15 @@ SELECT attorney_id, start_date, end_date FROM LEAVE_REQUEST WHERE status = 'Appr
 My consultations only, with the client's name and company.
 
 ```sql
-SELECT k.consultation_id, k.consult_date, k.start_time, k.end_time,
-       lu.name AS lawyer_name, cu.name AS client_name, cl.company_name
-FROM CONSULTATION k
-JOIN `USER` lu ON lu.user_id = k.lawyer_id
-JOIN CLIENT cl ON cl.user_id = k.client_id
-JOIN `USER` cu ON cu.user_id = cl.user_id
-WHERE (%s = 'client' AND k.client_id = %s)
-   OR (%s = 'lawyer' AND k.lawyer_id = %s)
-ORDER BY k.consult_date, k.start_time
+SELECT cons.consultation_id, cons.consult_date, cons.start_time, cons.end_time,
+       law_user.name AS lawyer_name, cli_user.name AS client_name, cli.company_name
+FROM CONSULTATION cons
+JOIN `USER` law_user ON law_user.user_id = cons.lawyer_id
+JOIN CLIENT cli ON cli.user_id = cons.client_id
+JOIN `USER` cli_user ON cli_user.user_id = cli.user_id
+WHERE (%s = 'client' AND cons.client_id = %s)
+   OR (%s = 'lawyer' AND cons.lawyer_id = %s)
+ORDER BY cons.consult_date, cons.start_time
 ```
 
 ### `book`
@@ -808,19 +808,19 @@ File: `routes/payments.py`
 ### `client_due`
 The logged-in client's own Due invoices (cases and doc reviews) with payment state.
 
-An invoice belongs either to a CASE or to a DOC_REVIEW, so the two are combined with UNION ALL into one derived table (x). The client_id filter keeps this to the client's own invoices; only Due ones are listed. LEFT JOIN PAYMENT: p.payment_id is NULL when nothing was paid yet (Pay now), otherwise the payment is waiting for an Admin to verify it.
+An invoice belongs either to a CASE or to a DOC_REVIEW, so the two are combined with UNION ALL into one derived table (bill). The client_id filter keeps this to the client's own invoices; only Due ones are listed. LEFT JOIN PAYMENT: pay.payment_id is NULL when nothing was paid yet (Pay now), otherwise the payment is waiting for an Admin to verify it.
 
 ```sql
-SELECT i.invoice_id, i.amount, i.issued_date, x.kind, x.item,
-       p.payment_id, p.method, p.paid_at
-FROM INVOICE i
-JOIN (SELECT invoice_id, 'Case' AS kind, title AS item, client_id FROM `CASE`
+SELECT inv.invoice_id, inv.amount, inv.issued_date, bill.item_type, bill.item_title,
+       pay.payment_id, pay.method, pay.paid_at
+FROM INVOICE inv
+JOIN (SELECT invoice_id, 'Case' AS item_type, title AS item_title, client_id FROM `CASE`
       UNION ALL
-      SELECT invoice_id, 'Doc review', title, client_id FROM DOC_REVIEW) x
-  ON x.invoice_id = i.invoice_id
-LEFT JOIN PAYMENT p ON p.invoice_id = i.invoice_id
-WHERE x.client_id = %s AND i.status = 'Due'
-ORDER BY i.issued_date, i.invoice_id
+      SELECT invoice_id, 'Doc review', title, client_id FROM DOC_REVIEW) bill
+  ON bill.invoice_id = inv.invoice_id
+LEFT JOIN PAYMENT pay ON pay.invoice_id = inv.invoice_id
+WHERE bill.client_id = %s AND inv.status = 'Due'
+ORDER BY inv.issued_date, inv.invoice_id
 ```
 
 ### `pay`
@@ -829,13 +829,13 @@ Simulated payment: save an unverified PAYMENT for this client, in one transactio
 Step 1: lock the invoice row (so a double click or two tabs cannot pay twice) and make sure it is THIS client's own invoice (a case or doc review of theirs).
 
 ```sql
-SELECT i.amount, i.status
-FROM INVOICE i
-WHERE i.invoice_id = %s
-  AND (EXISTS (SELECT 1 FROM `CASE` c
-               WHERE c.invoice_id = i.invoice_id AND c.client_id = %s)
-    OR EXISTS (SELECT 1 FROM DOC_REVIEW d
-               WHERE d.invoice_id = i.invoice_id AND d.client_id = %s)) FOR UPDATE
+SELECT inv.amount, inv.status
+FROM INVOICE inv
+WHERE inv.invoice_id = %s
+  AND (EXISTS (SELECT 1 FROM `CASE` cas
+               WHERE cas.invoice_id = inv.invoice_id AND cas.client_id = %s)
+    OR EXISTS (SELECT 1 FROM DOC_REVIEW rev
+               WHERE rev.invoice_id = inv.invoice_id AND rev.client_id = %s)) FOR UPDATE
 ```
 
 Step 2: only one payment per invoice (UNIQUE(PAYMENT.invoice_id) is the backstop).
@@ -856,35 +856,35 @@ Payments awaiting verification, and Due invoices nobody has paid yet.
 Unverified payments (admin_id IS NULL), each with its invoice and what it is for (derived table of cases + doc reviews). Oldest payment first.
 
 ```sql
-SELECT p.payment_id, p.amount, p.method, p.paid_at,
-       i.invoice_id, x.kind, x.item, u.name AS client_name, c.company_name
-FROM PAYMENT p
-JOIN CLIENT c ON c.user_id = p.client_id
-JOIN `USER` u ON u.user_id = p.client_id
-JOIN INVOICE i ON i.invoice_id = p.invoice_id
-JOIN (SELECT invoice_id, 'Case' AS kind, title AS item FROM `CASE`
+SELECT pay.payment_id, pay.amount, pay.method, pay.paid_at,
+       inv.invoice_id, bill.item_type, bill.item_title, cli_user.name AS client_name, cli.company_name
+FROM PAYMENT pay
+JOIN CLIENT cli ON cli.user_id = pay.client_id
+JOIN `USER` cli_user ON cli_user.user_id = pay.client_id
+JOIN INVOICE inv ON inv.invoice_id = pay.invoice_id
+JOIN (SELECT invoice_id, 'Case' AS item_type, title AS item_title FROM `CASE`
       UNION ALL
-      SELECT invoice_id, 'Doc review', title FROM DOC_REVIEW) x
-  ON x.invoice_id = i.invoice_id
-WHERE p.admin_id IS NULL
-ORDER BY p.paid_at, p.payment_id
+      SELECT invoice_id, 'Doc review', title FROM DOC_REVIEW) bill
+  ON bill.invoice_id = inv.invoice_id
+WHERE pay.admin_id IS NULL
+ORDER BY pay.paid_at, pay.payment_id
 ```
 
 Due invoices with NO payment at all (the client has not paid in the app), with the client each one belongs to. These can still be recorded offline by the Admin.
 
 ```sql
-SELECT i.invoice_id, i.amount, i.issued_date, x.kind, x.item,
-       u.name AS client_name, c.company_name
-FROM INVOICE i
-JOIN (SELECT invoice_id, 'Case' AS kind, title AS item, client_id FROM `CASE`
+SELECT inv.invoice_id, inv.amount, inv.issued_date, bill.item_type, bill.item_title,
+       cli_user.name AS client_name, cli.company_name
+FROM INVOICE inv
+JOIN (SELECT invoice_id, 'Case' AS item_type, title AS item_title, client_id FROM `CASE`
       UNION ALL
-      SELECT invoice_id, 'Doc review', title, client_id FROM DOC_REVIEW) x
-  ON x.invoice_id = i.invoice_id
-JOIN CLIENT c ON c.user_id = x.client_id
-JOIN `USER` u ON u.user_id = x.client_id
-WHERE i.status = 'Due'
-  AND NOT EXISTS (SELECT 1 FROM PAYMENT p WHERE p.invoice_id = i.invoice_id)
-ORDER BY i.issued_date, i.invoice_id
+      SELECT invoice_id, 'Doc review', title, client_id FROM DOC_REVIEW) bill
+  ON bill.invoice_id = inv.invoice_id
+JOIN CLIENT cli ON cli.user_id = bill.client_id
+JOIN `USER` cli_user ON cli_user.user_id = bill.client_id
+WHERE inv.status = 'Due'
+  AND NOT EXISTS (SELECT 1 FROM PAYMENT pay WHERE pay.invoice_id = inv.invoice_id)
+ORDER BY inv.issued_date, inv.invoice_id
 ```
 
 ### `admin_verify`
@@ -949,17 +949,17 @@ Load the invoice with what it is for, its client and any payment, for the record
 One invoice with its kind, item and owning client (derived table of cases + doc reviews). LEFT JOIN PAYMENT tells us whether a payment already exists for it.
 
 ```sql
-SELECT i.invoice_id, i.amount, i.status, i.issued_date, x.kind, x.item, x.client_id,
-       p.payment_id, u.name AS client_name, c.company_name
-FROM INVOICE i
-JOIN (SELECT invoice_id, 'Case' AS kind, title AS item, client_id FROM `CASE`
+SELECT inv.invoice_id, inv.amount, inv.status, inv.issued_date, bill.item_type, bill.item_title, bill.client_id,
+       pay.payment_id, cli_user.name AS client_name, cli.company_name
+FROM INVOICE inv
+JOIN (SELECT invoice_id, 'Case' AS item_type, title AS item_title, client_id FROM `CASE`
       UNION ALL
-      SELECT invoice_id, 'Doc review', title, client_id FROM DOC_REVIEW) x
-  ON x.invoice_id = i.invoice_id
-JOIN CLIENT c ON c.user_id = x.client_id
-JOIN `USER` u ON u.user_id = x.client_id
-LEFT JOIN PAYMENT p ON p.invoice_id = i.invoice_id
-WHERE i.invoice_id = %s
+      SELECT invoice_id, 'Doc review', title, client_id FROM DOC_REVIEW) bill
+  ON bill.invoice_id = inv.invoice_id
+JOIN CLIENT cli ON cli.user_id = bill.client_id
+JOIN `USER` cli_user ON cli_user.user_id = bill.client_id
+LEFT JOIN PAYMENT pay ON pay.invoice_id = inv.invoice_id
+WHERE inv.invoice_id = %s
 ```
 
 ### `admin_record`
@@ -998,10 +998,10 @@ Show the login form (GET) or check email + password (POST).
 Find the account with this (UNIQUE) email; The USER_ROLE view says which subclass table holds the user; no row there gives NULL role.
 
 ```sql
-SELECT u.user_id, u.name, u.password_hash, r.role, r.lawyer_type
-FROM `USER` u
-LEFT JOIN USER_ROLE r ON r.user_id = u.user_id
-WHERE u.email = %s
+SELECT usr.user_id, usr.name, usr.password_hash, urole.role, urole.lawyer_type
+FROM `USER` usr
+LEFT JOIN USER_ROLE urole ON urole.user_id = usr.user_id
+WHERE usr.email = %s
 ```
 
 ## Passwords

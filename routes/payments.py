@@ -51,20 +51,20 @@ def client_due():
         # An invoice belongs either to a CASE or to a DOC_REVIEW, so the two are
         # combined with UNION ALL into one derived table (x). The client_id filter
         # keeps this to the client's own invoices; only Due ones are listed.
-        # LEFT JOIN PAYMENT: p.payment_id is NULL when nothing was paid yet (Pay now),
+        # LEFT JOIN PAYMENT: pay.payment_id is NULL when nothing was paid yet (Pay now),
         # otherwise the payment is waiting for an Admin to verify it.
         cur.execute(
             """
-            SELECT i.invoice_id, i.amount, i.issued_date, x.kind, x.item,
-                   p.payment_id, p.method, p.paid_at
-            FROM INVOICE i
-            JOIN (SELECT invoice_id, 'Case' AS kind, title AS item, client_id FROM `CASE`
+            SELECT inv.invoice_id, inv.amount, inv.issued_date, bill.item_type, bill.item_title,
+                   pay.payment_id, pay.method, pay.paid_at
+            FROM INVOICE inv
+            JOIN (SELECT invoice_id, 'Case' AS item_type, title AS item_title, client_id FROM `CASE`
                   UNION ALL
-                  SELECT invoice_id, 'Doc review', title, client_id FROM DOC_REVIEW) x
-              ON x.invoice_id = i.invoice_id
-            LEFT JOIN PAYMENT p ON p.invoice_id = i.invoice_id
-            WHERE x.client_id = %s AND i.status = 'Due'
-            ORDER BY i.issued_date, i.invoice_id
+                  SELECT invoice_id, 'Doc review', title, client_id FROM DOC_REVIEW) bill
+              ON bill.invoice_id = inv.invoice_id
+            LEFT JOIN PAYMENT pay ON pay.invoice_id = inv.invoice_id
+            WHERE bill.client_id = %s AND inv.status = 'Due'
+            ORDER BY inv.issued_date, inv.invoice_id
             """,
             (session["user_id"],),
         )
@@ -91,13 +91,13 @@ def pay(invoice_id):
         # and make sure it is THIS client's own invoice (a case or doc review of theirs).
         cur.execute(
             """
-            SELECT i.amount, i.status
-            FROM INVOICE i
-            WHERE i.invoice_id = %s
-              AND (EXISTS (SELECT 1 FROM `CASE` c
-                           WHERE c.invoice_id = i.invoice_id AND c.client_id = %s)
-                OR EXISTS (SELECT 1 FROM DOC_REVIEW d
-                           WHERE d.invoice_id = i.invoice_id AND d.client_id = %s)) FOR UPDATE
+            SELECT inv.amount, inv.status
+            FROM INVOICE inv
+            WHERE inv.invoice_id = %s
+              AND (EXISTS (SELECT 1 FROM `CASE` cas
+                           WHERE cas.invoice_id = inv.invoice_id AND cas.client_id = %s)
+                OR EXISTS (SELECT 1 FROM DOC_REVIEW rev
+                           WHERE rev.invoice_id = inv.invoice_id AND rev.client_id = %s)) FOR UPDATE
             """,
             (invoice_id, session["user_id"], session["user_id"]),
         )
@@ -150,18 +150,18 @@ def admin_list():
         # (derived table of cases + doc reviews). Oldest payment first.
         cur.execute(
             """
-            SELECT p.payment_id, p.amount, p.method, p.paid_at,
-                   i.invoice_id, x.kind, x.item, u.name AS client_name, c.company_name
-            FROM PAYMENT p
-            JOIN CLIENT c ON c.user_id = p.client_id
-            JOIN `USER` u ON u.user_id = p.client_id
-            JOIN INVOICE i ON i.invoice_id = p.invoice_id
-            JOIN (SELECT invoice_id, 'Case' AS kind, title AS item FROM `CASE`
+            SELECT pay.payment_id, pay.amount, pay.method, pay.paid_at,
+                   inv.invoice_id, bill.item_type, bill.item_title, cli_user.name AS client_name, cli.company_name
+            FROM PAYMENT pay
+            JOIN CLIENT cli ON cli.user_id = pay.client_id
+            JOIN `USER` cli_user ON cli_user.user_id = pay.client_id
+            JOIN INVOICE inv ON inv.invoice_id = pay.invoice_id
+            JOIN (SELECT invoice_id, 'Case' AS item_type, title AS item_title FROM `CASE`
                   UNION ALL
-                  SELECT invoice_id, 'Doc review', title FROM DOC_REVIEW) x
-              ON x.invoice_id = i.invoice_id
-            WHERE p.admin_id IS NULL
-            ORDER BY p.paid_at, p.payment_id
+                  SELECT invoice_id, 'Doc review', title FROM DOC_REVIEW) bill
+              ON bill.invoice_id = inv.invoice_id
+            WHERE pay.admin_id IS NULL
+            ORDER BY pay.paid_at, pay.payment_id
             """
         )
         awaiting = cur.fetchall()
@@ -169,18 +169,18 @@ def admin_list():
         # client each one belongs to. These can still be recorded offline by the Admin.
         cur.execute(
             """
-            SELECT i.invoice_id, i.amount, i.issued_date, x.kind, x.item,
-                   u.name AS client_name, c.company_name
-            FROM INVOICE i
-            JOIN (SELECT invoice_id, 'Case' AS kind, title AS item, client_id FROM `CASE`
+            SELECT inv.invoice_id, inv.amount, inv.issued_date, bill.item_type, bill.item_title,
+                   cli_user.name AS client_name, cli.company_name
+            FROM INVOICE inv
+            JOIN (SELECT invoice_id, 'Case' AS item_type, title AS item_title, client_id FROM `CASE`
                   UNION ALL
-                  SELECT invoice_id, 'Doc review', title, client_id FROM DOC_REVIEW) x
-              ON x.invoice_id = i.invoice_id
-            JOIN CLIENT c ON c.user_id = x.client_id
-            JOIN `USER` u ON u.user_id = x.client_id
-            WHERE i.status = 'Due'
-              AND NOT EXISTS (SELECT 1 FROM PAYMENT p WHERE p.invoice_id = i.invoice_id)
-            ORDER BY i.issued_date, i.invoice_id
+                  SELECT invoice_id, 'Doc review', title, client_id FROM DOC_REVIEW) bill
+              ON bill.invoice_id = inv.invoice_id
+            JOIN CLIENT cli ON cli.user_id = bill.client_id
+            JOIN `USER` cli_user ON cli_user.user_id = bill.client_id
+            WHERE inv.status = 'Due'
+              AND NOT EXISTS (SELECT 1 FROM PAYMENT pay WHERE pay.invoice_id = inv.invoice_id)
+            ORDER BY inv.issued_date, inv.invoice_id
             """
         )
         unpaid = cur.fetchall()
@@ -316,17 +316,17 @@ def _form_data(conn, invoice_id):
     # reviews). LEFT JOIN PAYMENT tells us whether a payment already exists for it.
     cur.execute(
         """
-        SELECT i.invoice_id, i.amount, i.status, i.issued_date, x.kind, x.item, x.client_id,
-               p.payment_id, u.name AS client_name, c.company_name
-        FROM INVOICE i
-        JOIN (SELECT invoice_id, 'Case' AS kind, title AS item, client_id FROM `CASE`
+        SELECT inv.invoice_id, inv.amount, inv.status, inv.issued_date, bill.item_type, bill.item_title, bill.client_id,
+               pay.payment_id, cli_user.name AS client_name, cli.company_name
+        FROM INVOICE inv
+        JOIN (SELECT invoice_id, 'Case' AS item_type, title AS item_title, client_id FROM `CASE`
               UNION ALL
-              SELECT invoice_id, 'Doc review', title, client_id FROM DOC_REVIEW) x
-          ON x.invoice_id = i.invoice_id
-        JOIN CLIENT c ON c.user_id = x.client_id
-        JOIN `USER` u ON u.user_id = x.client_id
-        LEFT JOIN PAYMENT p ON p.invoice_id = i.invoice_id
-        WHERE i.invoice_id = %s
+              SELECT invoice_id, 'Doc review', title, client_id FROM DOC_REVIEW) bill
+          ON bill.invoice_id = inv.invoice_id
+        JOIN CLIENT cli ON cli.user_id = bill.client_id
+        JOIN `USER` cli_user ON cli_user.user_id = bill.client_id
+        LEFT JOIN PAYMENT pay ON pay.invoice_id = inv.invoice_id
+        WHERE inv.invoice_id = %s
         """,
         (invoice_id,),
     )

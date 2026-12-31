@@ -17,8 +17,8 @@
         <tr>
           <td>#{{ p.payment_id }}</td>
           <td>#{{ p.invoice_id }}</td>
-          <td>{{ p.kind }}</td>
-          <td>{{ p.item }}</td>
+          <td>{{ p.item_type }}</td>
+          <td>{{ p.item_title }}</td>
           <td>{{ p.client_name }} <span class="muted">({{ p.company_name }})</span></td>
           <td>{{ p.method }}</td>
           <td>{{ p.paid_at }}</td>
@@ -58,8 +58,8 @@
       {% for i in invoices %}
         <tr>
           <td>#{{ i.invoice_id }}</td>
-          <td>{{ i.kind }}</td>
-          <td>{{ i.item }}</td>
+          <td>{{ i.item_type }}</td>
+          <td>{{ i.item_title }}</td>
           <td>{{ i.client_name }} <span class="muted">({{ i.company_name }})</span></td>
           <td>{{ i.issued_date }}</td>
           <td>${{ "%.2f"|format(i.amount) }}</td>

@@ -18,8 +18,8 @@
       {% for i in invoices %}
         <tr>
           <td>#{{ i.invoice_id }}</td>
-          <td>{{ i.kind }}</td>
-          <td>{{ i.item }}</td>
+          <td>{{ i.item_type }}</td>
+          <td>{{ i.item_title }}</td>
           <td>{{ i.issued_date }}</td>
           <td>${{ "%.2f"|format(i.amount) }} <span class="badge badge-due">Due</span></td>
           <td>

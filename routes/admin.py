@@ -45,11 +45,11 @@ def case_types():
     conn = get_connection()
     try:
         cur = conn.cursor(dictionary=True)
-        # LEFT JOIN keeps types with no cases; COUNT(c.case_id) is then 0.
+        # LEFT JOIN keeps types with no cases; COUNT(cas.case_id) is then 0.
         cur.execute(
-            "SELECT t.type_id, t.type_name, t.fee, COUNT(c.case_id) AS cases "
-            "FROM CASE_TYPE t LEFT JOIN `CASE` c ON c.type_id = t.type_id "
-            "GROUP BY t.type_id, t.type_name, t.fee ORDER BY t.type_name"
+            "SELECT ctype.type_id, ctype.type_name, ctype.fee, COUNT(cas.case_id) AS case_count "
+            "FROM CASE_TYPE ctype LEFT JOIN `CASE` cas ON cas.type_id = ctype.type_id "
+            "GROUP BY ctype.type_id, ctype.type_name, ctype.fee ORDER BY ctype.type_name"
         )
         types = cur.fetchall()
         cur.close()
@@ -222,12 +222,12 @@ def lawyers():
         cur = conn.cursor(dictionary=True)
         # Every lawyer with name, email, type and salary (this page is Admin only).
         cur.execute(
-            "SELECT l.user_id, u.name, u.email, r.lawyer_type, l.monthly_salary, l.registration_number, "
-            "g.desk_number, m.appointed_date "
-            "FROM LAWYER l JOIN `USER` u ON u.user_id = l.user_id "
-            "JOIN USER_ROLE r ON r.user_id = l.user_id AND r.role = 'lawyer' "
-            "LEFT JOIN GENERAL_ATTORNEY g ON g.user_id = l.user_id "
-            "LEFT JOIN MANAGING_PARTNER m ON m.user_id = l.user_id ORDER BY u.name"
+            "SELECT law.user_id, law_user.name, law_user.email, urole.lawyer_type, law.monthly_salary, law.registration_number, "
+            "gatt.desk_number, mpart.appointed_date "
+            "FROM LAWYER law JOIN `USER` law_user ON law_user.user_id = law.user_id "
+            "JOIN USER_ROLE urole ON urole.user_id = law.user_id AND urole.role = 'lawyer' "
+            "LEFT JOIN GENERAL_ATTORNEY gatt ON gatt.user_id = law.user_id "
+            "LEFT JOIN MANAGING_PARTNER mpart ON mpart.user_id = law.user_id ORDER BY law_user.name"
         )
         rows = cur.fetchall()
         # All expertise rows, grouped per lawyer below.
@@ -345,8 +345,8 @@ def clients():
         cur = conn.cursor(dictionary=True)
         # Every client with their login details and company (no password hash).
         cur.execute(
-            "SELECT u.name, u.email, c.company_name, c.company_address, c.contact_phone "
-            "FROM CLIENT c JOIN `USER` u ON u.user_id = c.user_id ORDER BY c.company_name"
+            "SELECT cli_user.name, cli_user.email, cli.company_name, cli.company_address, cli.contact_phone "
+            "FROM CLIENT cli JOIN `USER` cli_user ON cli_user.user_id = cli.user_id ORDER BY cli.company_name"
         )
         rows = cur.fetchall()
         cur.close()

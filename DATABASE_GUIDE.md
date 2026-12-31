@@ -89,14 +89,14 @@ Example: a client opens **My cases**.
 3. `cases.index()` opens a connection and runs:
 
 ```sql
-SELECT c.case_id, c.title, c.status, c.decline_reason, c.filed_date, t.type_name,
-       i.amount, i.status AS payment_status, u.name AS attorney_name
-FROM `CASE` c
-JOIN CASE_TYPE t ON t.type_id = c.type_id
-JOIN INVOICE i ON i.invoice_id = c.invoice_id
-LEFT JOIN `USER` u ON u.user_id = c.attorney_id
-WHERE c.client_id = %s
-ORDER BY c.filed_date DESC, c.case_id DESC
+SELECT cas.case_id, cas.title, cas.status, cas.decline_reason, cas.filed_date, ctype.type_name,
+       inv.amount, inv.status AS payment_status, att_user.name AS attorney_name
+FROM `CASE` cas
+JOIN CASE_TYPE ctype ON ctype.type_id = cas.type_id
+JOIN INVOICE inv ON inv.invoice_id = cas.invoice_id
+LEFT JOIN `USER` att_user ON att_user.user_id = cas.attorney_id
+WHERE cas.client_id = %s
+ORDER BY cas.filed_date DESC, cas.case_id DESC
 ```
 
 4. `fetchall()` gives a list of dictionaries.
@@ -107,7 +107,7 @@ ORDER BY c.filed_date DESC, c.case_id DESC
 Why this query looks like this:
 - `JOIN CASE_TYPE` and `INVOICE`: every case has both, so an inner join loses nothing.
 - `LEFT JOIN USER`: a Pending case has no attorney. An inner join would hide it.
-- `WHERE c.client_id = %s`: the id comes from the session, so a client cannot ask for someone else's cases.
+- `WHERE cas.client_id = %s`: the id comes from the session, so a client cannot ask for someone else's cases.
 - `AS payment_status`: both CASE and INVOICE have `status`, so one is renamed.
 
 ---
@@ -324,11 +324,11 @@ Run these in phpMyAdmin on freshly loaded demo data. Cover the SQL, write it you
 ### 1. All cases with client company and attorney, keeping unassigned ones
 
 ```sql
-SELECT c.case_id, cl.company_name, u.name AS attorney
-FROM `CASE` c
-JOIN CLIENT cl ON cl.user_id = c.client_id
-LEFT JOIN `USER` u ON u.user_id = c.attorney_id
-ORDER BY c.case_id;
+SELECT cas.case_id, cli.company_name, att_user.name AS attorney
+FROM `CASE` cas
+JOIN CLIENT cli ON cli.user_id = cas.client_id
+LEFT JOIN `USER` att_user ON att_user.user_id = cas.attorney_id
+ORDER BY cas.case_id;
 ```
 
 | case_id | company_name | attorney |
@@ -342,11 +342,11 @@ ORDER BY c.case_id;
 ### 2. Number of cases of each type, including types with none
 
 ```sql
-SELECT t.type_name, COUNT(c.case_id) AS cases
-FROM CASE_TYPE t
-LEFT JOIN `CASE` c ON c.type_id = t.type_id
-GROUP BY t.type_id, t.type_name
-ORDER BY t.type_name;
+SELECT ctype.type_name, COUNT(cas.case_id) AS case_count
+FROM CASE_TYPE ctype
+LEFT JOIN `CASE` cas ON cas.type_id = ctype.type_id
+GROUP BY ctype.type_id, ctype.type_name
+ORDER BY ctype.type_name;
 ```
 
 | type_name | cases |
@@ -371,12 +371,12 @@ WHERE admin_id IS NOT NULL;
 ### 4. Lawyers with more than one field of expertise
 
 ```sql
-SELECT u.name, COUNT(*) AS fields
-FROM LAWYER_EXPERTISE e
-JOIN `USER` u ON u.user_id = e.user_id
-GROUP BY e.user_id, u.name
+SELECT usr.name, COUNT(*) AS fields
+FROM LAWYER_EXPERTISE expertise
+JOIN `USER` usr ON usr.user_id = expertise.user_id
+GROUP BY expertise.user_id, usr.name
 HAVING COUNT(*) > 1
-ORDER BY u.name;
+ORDER BY usr.name;
 ```
 
 | name | fields |
@@ -387,10 +387,10 @@ ORDER BY u.name;
 ### 5. Lawyers paid more than the average
 
 ```sql
-SELECT u.name, l.monthly_salary
-FROM LAWYER l
-JOIN `USER` u ON u.user_id = l.user_id
-WHERE l.monthly_salary > (SELECT AVG(monthly_salary) FROM LAWYER);
+SELECT law_user.name, law.monthly_salary
+FROM LAWYER law
+JOIN `USER` law_user ON law_user.user_id = law.user_id
+WHERE law.monthly_salary > (SELECT AVG(monthly_salary) FROM LAWYER);
 ```
 
 | name | monthly_salary |
@@ -400,9 +400,9 @@ WHERE l.monthly_salary > (SELECT AVG(monthly_salary) FROM LAWYER);
 ### 6. Clients who have never booked a consultation
 
 ```sql
-SELECT cl.company_name
-FROM CLIENT cl
-WHERE NOT EXISTS (SELECT 1 FROM CONSULTATION k WHERE k.client_id = cl.user_id);
+SELECT cli.company_name
+FROM CLIENT cli
+WHERE NOT EXISTS (SELECT 1 FROM CONSULTATION cons WHERE cons.client_id = cli.user_id);
 ```
 
 | company_name |
@@ -412,13 +412,13 @@ WHERE NOT EXISTS (SELECT 1 FROM CONSULTATION k WHERE k.client_id = cl.user_id);
 ### 7. Ongoing cases per general attorney, with registration number
 
 ```sql
-SELECT u.name, l.registration_number, COUNT(c.case_id) AS ongoing
-FROM GENERAL_ATTORNEY g
-JOIN LAWYER l ON l.user_id = g.user_id
-JOIN `USER` u ON u.user_id = g.user_id
-LEFT JOIN `CASE` c ON c.attorney_id = g.user_id AND c.status = 'Ongoing'
-GROUP BY g.user_id, u.name, l.registration_number
-ORDER BY u.name;
+SELECT att_user.name, law.registration_number, COUNT(cas.case_id) AS ongoing
+FROM GENERAL_ATTORNEY gatt
+JOIN LAWYER law ON law.user_id = gatt.user_id
+JOIN `USER` att_user ON att_user.user_id = gatt.user_id
+LEFT JOIN `CASE` cas ON cas.attorney_id = gatt.user_id AND cas.status = 'Ongoing'
+GROUP BY gatt.user_id, att_user.name, law.registration_number
+ORDER BY att_user.name;
 ```
 
 | name | registration_number | ongoing |

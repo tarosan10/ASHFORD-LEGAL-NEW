@@ -29,12 +29,12 @@ def index():
         # joined to the invoice so the payment status shows next to the review.
         cur.execute(
             """
-            SELECT d.review_id, d.title, d.status, d.submitted_at,
-                   i.invoice_id, i.amount, i.status AS payment_status
-            FROM DOC_REVIEW d
-            JOIN INVOICE i ON i.invoice_id = d.invoice_id
-            WHERE d.client_id = %s
-            ORDER BY d.submitted_at DESC, d.review_id DESC
+            SELECT rev.review_id, rev.title, rev.status, rev.submitted_at,
+                   inv.invoice_id, inv.amount, inv.status AS payment_status
+            FROM DOC_REVIEW rev
+            JOIN INVOICE inv ON inv.invoice_id = rev.invoice_id
+            WHERE rev.client_id = %s
+            ORDER BY rev.submitted_at DESC, rev.review_id DESC
             """,
             (session["user_id"],),
         )
@@ -110,14 +110,14 @@ def detail(review_id):
         # LEFT JOIN USER gives the reviewer's name, or NULL before an attorney accepts.
         cur.execute(
             """
-            SELECT d.review_id, d.title, d.document_name, LENGTH(d.document_data) AS document_size,
-                   d.status, d.submitted_at, d.feedback, d.completed_at,
-                   i.invoice_id, i.amount, i.status AS payment_status,
-                   u.name AS attorney_name
-            FROM DOC_REVIEW d
-            JOIN INVOICE i ON i.invoice_id = d.invoice_id
-            LEFT JOIN `USER` u ON u.user_id = d.attorney_id
-            WHERE d.review_id = %s AND d.client_id = %s
+            SELECT rev.review_id, rev.title, rev.document_name, LENGTH(rev.document_data) AS document_size,
+                   rev.status, rev.submitted_at, rev.feedback, rev.completed_at,
+                   inv.invoice_id, inv.amount, inv.status AS payment_status,
+                   att_user.name AS attorney_name
+            FROM DOC_REVIEW rev
+            JOIN INVOICE inv ON inv.invoice_id = rev.invoice_id
+            LEFT JOIN `USER` att_user ON att_user.user_id = rev.attorney_id
+            WHERE rev.review_id = %s AND rev.client_id = %s
             """,
             (review_id, session["user_id"]),
         )

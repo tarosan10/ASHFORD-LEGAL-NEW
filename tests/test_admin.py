@@ -79,7 +79,7 @@ class SubtypeAttributeTests(AppTestCase):
         return self.post(self.login(ADMIN), "/admin/lawyers", data)
 
     def stored(self, table, column, email):
-        return self.q(f"SELECT t.{column} FROM {table} t JOIN `USER` u ON u.user_id = t.user_id WHERE u.email = ?", (email,))
+        return self.q(f"SELECT t.{column} FROM {table} t JOIN `USER` usr ON usr.user_id = t.user_id WHERE usr.email = ?", (email,))
 
     def test_both_lawyer_types_store_a_registration_number(self):
         self.add("ga@x.test", registration_number="reg-77")

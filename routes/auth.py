@@ -51,10 +51,10 @@ def login():
         # subclass table holds the user; no row there gives NULL role.
         cur.execute(
             """
-            SELECT u.user_id, u.name, u.password_hash, r.role, r.lawyer_type
-            FROM `USER` u
-            LEFT JOIN USER_ROLE r ON r.user_id = u.user_id
-            WHERE u.email = %s
+            SELECT usr.user_id, usr.name, usr.password_hash, urole.role, urole.lawyer_type
+            FROM `USER` usr
+            LEFT JOIN USER_ROLE urole ON urole.user_id = usr.user_id
+            WHERE usr.email = %s
             """,
             (email,),
         )

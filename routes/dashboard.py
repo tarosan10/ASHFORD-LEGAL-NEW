@@ -26,18 +26,18 @@ def index():
         # LAWYER is not joined, so salary is never read.
         cur.execute(
             """
-            SELECT c.case_id, c.title, c.status, c.attorney_id,
-                   cl.company_name, cu.name AS client_name,
-                   au.name AS attorney_name, i.status AS payment_status
-            FROM `CASE` c
-            JOIN CLIENT cl ON cl.user_id = c.client_id
-            JOIN `USER` cu ON cu.user_id = cl.user_id
-            JOIN INVOICE i ON i.invoice_id = c.invoice_id
-            LEFT JOIN `USER` au ON au.user_id = c.attorney_id
+            SELECT cas.case_id, cas.title, cas.status, cas.attorney_id,
+                   cli.company_name, cli_user.name AS client_name,
+                   att_user.name AS attorney_name, inv.status AS payment_status
+            FROM `CASE` cas
+            JOIN CLIENT cli ON cli.user_id = cas.client_id
+            JOIN `USER` cli_user ON cli_user.user_id = cli.user_id
+            JOIN INVOICE inv ON inv.invoice_id = cas.invoice_id
+            LEFT JOIN `USER` att_user ON att_user.user_id = cas.attorney_id
             WHERE %s IN ('admin', 'Managing Partner')
-               OR (%s = 'client' AND c.client_id = %s)
-               OR (%s = 'General Attorney' AND c.attorney_id = %s)
-            ORDER BY c.case_id DESC
+               OR (%s = 'client' AND cas.client_id = %s)
+               OR (%s = 'General Attorney' AND cas.attorney_id = %s)
+            ORDER BY cas.case_id DESC
             """,
             (viewer, viewer, user_id, viewer, user_id),
         )

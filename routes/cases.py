@@ -28,14 +28,14 @@ def index():
         # LEFT JOIN keeps Pending cases, which have no attorney yet.
         cur.execute(
             """
-            SELECT c.case_id, c.title, c.status, c.decline_reason, c.filed_date, t.type_name,
-                   i.amount, i.status AS payment_status, u.name AS attorney_name
-            FROM `CASE` c
-            JOIN CASE_TYPE t ON t.type_id = c.type_id
-            JOIN INVOICE i ON i.invoice_id = c.invoice_id
-            LEFT JOIN `USER` u ON u.user_id = c.attorney_id
-            WHERE c.client_id = %s
-            ORDER BY c.filed_date DESC, c.case_id DESC
+            SELECT cas.case_id, cas.title, cas.status, cas.decline_reason, cas.filed_date, ctype.type_name,
+                   inv.amount, inv.status AS payment_status, att_user.name AS attorney_name
+            FROM `CASE` cas
+            JOIN CASE_TYPE ctype ON ctype.type_id = cas.type_id
+            JOIN INVOICE inv ON inv.invoice_id = cas.invoice_id
+            LEFT JOIN `USER` att_user ON att_user.user_id = cas.attorney_id
+            WHERE cas.client_id = %s
+            ORDER BY cas.filed_date DESC, cas.case_id DESC
             """,
             (session["user_id"],),
         )
@@ -185,13 +185,13 @@ def visible_documents(cur, viewer, user_id):
     # Attorney the cases assigned to them, the Managing Partner all. Admin gets none.
     cur.execute(
         """
-        SELECT d.document_id, d.case_id, d.document_name
-        FROM CASE_DOCUMENT d
-        JOIN `CASE` c ON c.case_id = d.case_id
+        SELECT cdoc.document_id, cdoc.case_id, cdoc.document_name
+        FROM CASE_DOCUMENT cdoc
+        JOIN `CASE` cas ON cas.case_id = cdoc.case_id
         WHERE %s = 'Managing Partner'
-           OR (%s = 'client' AND c.client_id = %s)
-           OR (%s = 'General Attorney' AND c.attorney_id = %s)
-        ORDER BY d.document_id
+           OR (%s = 'client' AND cas.client_id = %s)
+           OR (%s = 'General Attorney' AND cas.attorney_id = %s)
+        ORDER BY cdoc.document_id
         """,
         (viewer, viewer, user_id, viewer, user_id),
     )
@@ -214,13 +214,13 @@ def case_document(document_id):
         # in the URL cannot open someone else's file.
         cur.execute(
             """
-            SELECT d.document_name, d.document_data
-            FROM CASE_DOCUMENT d
-            JOIN `CASE` c ON c.case_id = d.case_id
-            WHERE d.document_id = %s
+            SELECT cdoc.document_name, cdoc.document_data
+            FROM CASE_DOCUMENT cdoc
+            JOIN `CASE` cas ON cas.case_id = cdoc.case_id
+            WHERE cdoc.document_id = %s
               AND (%s = 'Managing Partner'
-                   OR (%s = 'client' AND c.client_id = %s)
-                   OR (%s = 'General Attorney' AND c.attorney_id = %s))
+                   OR (%s = 'client' AND cas.client_id = %s)
+                   OR (%s = 'General Attorney' AND cas.attorney_id = %s))
             """,
             (document_id, viewer, viewer, user_id, viewer, user_id),
         )

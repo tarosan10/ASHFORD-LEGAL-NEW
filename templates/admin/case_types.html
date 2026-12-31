@@ -5,7 +5,7 @@
   <h1>Case types and fees</h1>
   {% for t in types %}
   <div class="record">
-  <h2>{{ t.type_name }} <span class="muted">({{ t.cases }} cases)</span></h2>
+  <h2>{{ t.type_name }} <span class="muted">({{ t.case_count }} cases)</span></h2>
   <form method="post" action="{{ url_for('admin.save_case_type') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="type_id" value="{{ t.type_id }}">

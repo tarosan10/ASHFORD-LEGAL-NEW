@@ -43,3 +43,18 @@ class LeaveTests(AppTestCase):
         self.post(harvey, path, {"action": "approve"})
         self.post(harvey, path, {"action": "reject", "rejection_reason": "No"})
         self.assertEqual(self.newest()[1:], ("Approved", self.uid(HARVEY)))
+
+    def test_late_approve_on_a_rejected_leave_changes_nothing(self):
+        self.apply(self.login(RACHEL))
+        leave_id = self.newest()[0]
+        self.run_sql("INSERT INTO CONSULTATION (consult_date, start_time, end_time, client_id, lawyer_id) "
+                     "SELECT '2027-02-01', '10:00:00', '11:00:00', (SELECT MIN(user_id) FROM CLIENT), attorney_id "
+                     f"FROM LEAVE_REQUEST WHERE leave_id = {leave_id}")
+        sql = "SELECT consultation_id, lawyer_id FROM CONSULTATION ORDER BY consultation_id"
+        harvey = self.login(HARVEY)
+        path = f"/partner/leave/{leave_id}/decide"
+        self.post(harvey, path, {"action": "reject", "rejection_reason": "Busy week"})
+        before = self.q(sql)
+        self.post(harvey, path, {"action": "approve"})
+        self.assertEqual(self.q(sql), before)
+        self.assertEqual(self.newest()[1], "Rejected")

@@ -13,8 +13,8 @@ class DeclineTests(AppTestCase):
                          {"category": "Conflict of interest", "details": "We act for the other side", **extra})
 
     def state(self, case):
-        return tuple(self.q("SELECT c.status, i.status FROM `CASE` c JOIN INVOICE i ON i.invoice_id = c.invoice_id "
-                            "WHERE c.case_id = ?", (case,))[0])
+        return tuple(self.q("SELECT cas.status, inv.status FROM `CASE` cas JOIN INVOICE inv ON inv.invoice_id = cas.invoice_id "
+                            "WHERE cas.case_id = ?", (case,))[0])
 
     def test_unpaid_is_cancelled_and_client_sees_why(self):
         charles, case, invoice = self.register("One")

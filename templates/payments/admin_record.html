@@ -3,7 +3,7 @@
 {% block content %}
 <section class="card">
   <h1>Record offline payment for invoice #{{ invoice.invoice_id }}</h1>
-  <p>{{ invoice.kind }}: <strong>{{ invoice.item }}</strong><br>
+  <p>{{ invoice.item_type }}: <strong>{{ invoice.item_title }}</strong><br>
      Amount: <strong>${{ "%.2f"|format(invoice.amount) }}</strong> &middot; issued {{ invoice.issued_date }}</p>
   <p class="notice">Only record a payment you have verified (for example a bank transfer or cash received outside the app). It is saved already verified, marks the invoice Paid, and cannot be undone here.</p>
 

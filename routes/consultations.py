@@ -81,8 +81,8 @@ def index():
         cur = conn.cursor(dictionary=True)
         # Only General Attorneys can be booked; the Managing Partner is not listed.
         cur.execute(
-            "SELECT g.user_id, u.name FROM GENERAL_ATTORNEY g "
-            "JOIN `USER` u ON u.user_id = g.user_id ORDER BY u.name"
+            "SELECT gatt.user_id, att_user.name FROM GENERAL_ATTORNEY gatt "
+            "JOIN `USER` att_user ON att_user.user_id = gatt.user_id ORDER BY att_user.name"
         )
         lawyers = cur.fetchall()
         today = date.today().isoformat()
@@ -103,15 +103,15 @@ def index():
         # My consultations only, with the client's name and company.
         cur.execute(
             """
-            SELECT k.consultation_id, k.consult_date, k.start_time, k.end_time,
-                   lu.name AS lawyer_name, cu.name AS client_name, cl.company_name
-            FROM CONSULTATION k
-            JOIN `USER` lu ON lu.user_id = k.lawyer_id
-            JOIN CLIENT cl ON cl.user_id = k.client_id
-            JOIN `USER` cu ON cu.user_id = cl.user_id
-            WHERE (%s = 'client' AND k.client_id = %s)
-               OR (%s = 'lawyer' AND k.lawyer_id = %s)
-            ORDER BY k.consult_date, k.start_time
+            SELECT cons.consultation_id, cons.consult_date, cons.start_time, cons.end_time,
+                   law_user.name AS lawyer_name, cli_user.name AS client_name, cli.company_name
+            FROM CONSULTATION cons
+            JOIN `USER` law_user ON law_user.user_id = cons.lawyer_id
+            JOIN CLIENT cli ON cli.user_id = cons.client_id
+            JOIN `USER` cli_user ON cli_user.user_id = cli.user_id
+            WHERE (%s = 'client' AND cons.client_id = %s)
+               OR (%s = 'lawyer' AND cons.lawyer_id = %s)
+            ORDER BY cons.consult_date, cons.start_time
             """,
             (role, user_id, role, user_id),
         )

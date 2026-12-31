@@ -25,8 +25,8 @@ class DocReviewApplicationTests(AppTestCase):
         self.assertEqual(r.status_code, 302)
         self.assertEqual(counts(self), (invoices + 1, reviews + 1))
         row = self.q(
-            "SELECT d.status, d.attorney_id, d.feedback, d.client_id, i.amount, i.status "
-            "FROM DOC_REVIEW d JOIN INVOICE i ON i.invoice_id = d.invoice_id WHERE d.title = 'NDA v2'")[0]
+            "SELECT rev.status, rev.attorney_id, rev.feedback, rev.client_id, inv.amount, inv.status "
+            "FROM DOC_REVIEW rev JOIN INVOICE inv ON inv.invoice_id = rev.invoice_id WHERE rev.title = 'NDA v2'")[0]
         self.assertEqual(row[:3], ("Pending", None, None))
         self.assertEqual(row[3], self.uid(WALTER))
         self.assertEqual((float(row[4]), row[5]), (50.0, "Due"))  # fee comes from config, not from the form

@@ -156,9 +156,9 @@ INSERT INTO `CASE` (title, description, status, filed_date, assigned_date,
 SELECT 'Share purchase agreement review',
        'Review and negotiate the share purchase agreement for the acquisition of a regional supplier.',
        'Pending', '2026-12-02', NULL,
-       c.user_id, NULL, NULL, t.type_id, 1
-FROM `USER` c, CASE_TYPE t
-WHERE c.email = 'walter.gillis@gillisindustries.test' AND t.type_name = 'Corporate';
+       cli_user.user_id, NULL, NULL, ctype.type_id, 1
+FROM `USER` cli_user, CASE_TYPE ctype
+WHERE cli_user.email = 'walter.gillis@gillisindustries.test' AND ctype.type_name = 'Corporate';
 
 -- Gillis's case 2: Ongoing, assigned by Harvey (Managing Partner) to Mike (General Attorney).
 INSERT INTO `CASE` (title, description, status, filed_date, assigned_date,
@@ -166,12 +166,12 @@ INSERT INTO `CASE` (title, description, status, filed_date, assigned_date,
 SELECT 'Trademark infringement claim',
        'A competitor is using a confusingly similar brand name; we need a cease-and-desist and a filing strategy.',
        'Ongoing', '2026-12-03', '2026-12-05',
-       c.user_id, ga.user_id, mp.user_id, t.type_id, 2
-FROM `USER` c, `USER` ga, `USER` mp, CASE_TYPE t
-WHERE c.email  = 'walter.gillis@gillisindustries.test'
-  AND ga.email = 'mike.ross@ashfordlegal.test'
-  AND mp.email = 'harvey.specter@ashfordlegal.test'
-  AND t.type_name = 'Intellectual Property';
+       cli_user.user_id, att_user.user_id, mp_user.user_id, ctype.type_id, 2
+FROM `USER` cli_user, `USER` att_user, `USER` mp_user, CASE_TYPE ctype
+WHERE cli_user.email  = 'walter.gillis@gillisindustries.test'
+  AND att_user.email = 'mike.ross@ashfordlegal.test'
+  AND mp_user.email = 'harvey.specter@ashfordlegal.test'
+  AND ctype.type_name = 'Intellectual Property';
 
 -- Forstman Capital's only case: Pending, not yet assigned.
 INSERT INTO `CASE` (title, description, status, filed_date, assigned_date,
@@ -179,9 +179,9 @@ INSERT INTO `CASE` (title, description, status, filed_date, assigned_date,
 SELECT 'Supplier contract dispute',
        'A freight supplier is withholding delivery under a disputed clause of the master services contract.',
        'Pending', '2026-12-04', NULL,
-       c.user_id, NULL, NULL, t.type_id, 3
-FROM `USER` c, CASE_TYPE t
-WHERE c.email = 'charles.forstman@forstmancapital.test' AND t.type_name = 'Corporate';
+       cli_user.user_id, NULL, NULL, ctype.type_id, 3
+FROM `USER` cli_user, CASE_TYPE ctype
+WHERE cli_user.email = 'charles.forstman@forstmancapital.test' AND ctype.type_name = 'Corporate';
 
 -- ---------------------------------------------------------------------
 -- 7. Extended demo data: every remaining table gets realistic rows so
@@ -204,12 +204,12 @@ INSERT INTO `CASE` (title, description, status, filed_date, assigned_date,
 SELECT 'Regulatory compliance defence',
        'Respond to a customs inquiry about mislabelled shipments and negotiate a settlement.',
        'Done', '2026-11-10', '2026-11-12',
-       c.user_id, ga.user_id, mp.user_id, t.type_id, 4
-FROM `USER` c, `USER` ga, `USER` mp, CASE_TYPE t
-WHERE c.email  = 'charles.forstman@forstmancapital.test'
-  AND ga.email = 'rachel.zane@ashfordlegal.test'
-  AND mp.email = 'harvey.specter@ashfordlegal.test'
-  AND t.type_name = 'Criminal Defense';
+       cli_user.user_id, att_user.user_id, mp_user.user_id, ctype.type_id, 4
+FROM `USER` cli_user, `USER` att_user, `USER` mp_user, CASE_TYPE ctype
+WHERE cli_user.email  = 'charles.forstman@forstmancapital.test'
+  AND att_user.email = 'rachel.zane@ashfordlegal.test'
+  AND mp_user.email = 'harvey.specter@ashfordlegal.test'
+  AND ctype.type_name = 'Criminal Defense';
 
 -- Forstman Capital's case 3: Ongoing, invoice still Due.
 INSERT INTO `CASE` (title, description, status, filed_date, assigned_date,
@@ -217,12 +217,12 @@ INSERT INTO `CASE` (title, description, status, filed_date, assigned_date,
 SELECT 'Warehouse lease negotiation',
        'Renegotiate the lease terms and exit clauses for the main distribution warehouse.',
        'Ongoing', '2026-12-06', '2026-12-08',
-       c.user_id, ga.user_id, mp.user_id, t.type_id, 5
-FROM `USER` c, `USER` ga, `USER` mp, CASE_TYPE t
-WHERE c.email  = 'charles.forstman@forstmancapital.test'
-  AND ga.email = 'rachel.zane@ashfordlegal.test'
-  AND mp.email = 'harvey.specter@ashfordlegal.test'
-  AND t.type_name = 'Corporate';
+       cli_user.user_id, att_user.user_id, mp_user.user_id, ctype.type_id, 5
+FROM `USER` cli_user, `USER` att_user, `USER` mp_user, CASE_TYPE ctype
+WHERE cli_user.email  = 'charles.forstman@forstmancapital.test'
+  AND att_user.email = 'rachel.zane@ashfordlegal.test'
+  AND mp_user.email = 'harvey.specter@ashfordlegal.test'
+  AND ctype.type_name = 'Corporate';
 
 -- Doc review invoices (fixed prepaid fee of 50; DOC_REVIEW_FEE in config.py).
 -- 6, 7 and 8 are Paid; 9 is still Due.
@@ -240,8 +240,8 @@ INSERT INTO DOC_REVIEW (title, document_name, document_data, status, submitted_a
 SELECT 'Non-disclosure agreement',
        'nda_gillis.pdf', X'255044462D312E330A25938C8B9E205265706F72744C61622047656E6572617465642050444620646F63756D656E7420286F70656E736F75726365290A312030206F626A0A3C3C0A2F4631203220302052202F46322033203020520A3E3E0A656E646F626A0A322030206F626A0A3C3C0A2F42617365466F6E74202F48656C766574696361202F456E636F64696E67202F57696E416E7369456E636F64696E67202F4E616D65202F4631202F53756274797065202F5479706531202F54797065202F466F6E740A3E3E0A656E646F626A0A332030206F626A0A3C3C0A2F42617365466F6E74202F48656C7665746963612D426F6C64202F456E636F64696E67202F57696E416E7369456E636F64696E67202F4E616D65202F4632202F53756274797065202F5479706531202F54797065202F466F6E740A3E3E0A656E646F626A0A342030206F626A0A3C3C0A2F436F6E74656E7473203820302052202F4D65646961426F78205B20302030203539352E32373536203834312E38383938205D202F506172656E74203720302052202F5265736F7572636573203C3C0A2F466F6E74203120302052202F50726F63536574205B202F504446202F54657874202F496D61676542202F496D61676543202F496D61676549205D0A3E3E202F526F746174652030202F5472616E73203C3C0A0A3E3E200A20202F54797065202F506167650A3E3E0A656E646F626A0A352030206F626A0A3C3C0A2F506167654D6F6465202F5573654E6F6E65202F5061676573203720302052202F54797065202F436174616C6F670A3E3E0A656E646F626A0A362030206F626A0A3C3C0A2F417574686F722028616E6F6E796D6F757329202F4372656174696F6E446174652028443A32303030303130313030303030302B30302730302729202F43726561746F722028616E6F6E796D6F757329202F4B6579776F726473202829202F4D6F64446174652028443A32303030303130313030303030302B30302730302729202F50726F647563657220285265706F72744C616220504446204C696272617279202D205C286F70656E736F757263655C2929200A20202F5375626A6563742028756E73706563696669656429202F5469746C6520284E6F6E2D646973636C6F737572652061677265656D656E7429202F54726170706564202F46616C73650A3E3E0A656E646F626A0A372030206F626A0A3C3C0A2F436F756E742031202F4B696473205B203420302052205D202F54797065202F50616765730A3E3E0A656E646F626A0A382030206F626A0A3C3C0A2F46696C746572205B202F415343494938354465636F6465202F466C6174654465636F6465205D202F4C656E677468203333310A3E3E0A73747265616D0A4761742471623E2C722F26413760666A70344D3233255C752D6E65502D42615A6A316D39735F70472C4D4F5B2C6E284365586A68645E736A4C2A25625246744839415A3B754522375674276F3A686C726B524D3F2D5865396C5F65722C2C3D3B21575F6A3C5174684F377543236E632A693F4A453A4722495B48356F4C4F4A595126716160512A635E33224E63725B75382C2C3E53296E6974224746576F3674565C394F232C292534445967333D6C506557233A3F4A2E3E61486832445133414F30655C265E5D553A236B482940594D6B5C34313C535F606775523266623F5B3B5D2B3E3432334925405633215550326659444B4130645B754D304E2D743E264E59235D2B464B423057422B4370684134636C293F4F5F6756696E6F75305B46703748392330714251226B274D373E46723C30472E2D4E6C6522293B4C4A486F4E355A3B2D5B3F22357E3E656E6473747265616D0A656E646F626A0A787265660A3020390A303030303030303030302036353533352066200A30303030303030303631203030303030206E200A30303030303030313032203030303030206E200A30303030303030323039203030303030206E200A30303030303030333231203030303030206E200A30303030303030353234203030303030206E200A30303030303030353932203030303030206E200A30303030303030383639203030303030206E200A30303030303030393238203030303030206E200A747261696C65720A3C3C0A2F4944200A5B3C34653134313839616565626666613537326264663564356362353036356431643E3C34653134313839616565626666613537326264663564356362353036356431643E5D0A25205265706F72744C61622067656E6572617465642050444620646F63756D656E74202D2D2064696765737420286F70656E736F75726365290A0A2F496E666F2036203020520A2F526F6F742035203020520A2F53697A6520390A3E3E0A7374617274787265660A313334390A2525454F460A',
        'Pending', '2026-12-07 09:30:00', NULL, NULL,
-       c.user_id, NULL, 6
-FROM `USER` c WHERE c.email = 'walter.gillis@gillisindustries.test';
+       cli_user.user_id, NULL, 6
+FROM `USER` cli_user WHERE cli_user.email = 'walter.gillis@gillisindustries.test';
 
 -- Doc review 2: Forstman Capital, In Review by Mike, paid.
 INSERT INTO DOC_REVIEW (title, document_name, document_data, status, submitted_at, feedback, completed_at,
@@ -249,10 +249,10 @@ INSERT INTO DOC_REVIEW (title, document_name, document_data, status, submitted_a
 SELECT 'Freight services agreement',
        'freight_services_agreement.pdf', X'255044462D312E330A25938C8B9E205265706F72744C61622047656E6572617465642050444620646F63756D656E7420286F70656E736F75726365290A312030206F626A0A3C3C0A2F4631203220302052202F46322033203020520A3E3E0A656E646F626A0A322030206F626A0A3C3C0A2F42617365466F6E74202F48656C766574696361202F456E636F64696E67202F57696E416E7369456E636F64696E67202F4E616D65202F4631202F53756274797065202F5479706531202F54797065202F466F6E740A3E3E0A656E646F626A0A332030206F626A0A3C3C0A2F42617365466F6E74202F48656C7665746963612D426F6C64202F456E636F64696E67202F57696E416E7369456E636F64696E67202F4E616D65202F4632202F53756274797065202F5479706531202F54797065202F466F6E740A3E3E0A656E646F626A0A342030206F626A0A3C3C0A2F436F6E74656E7473203820302052202F4D65646961426F78205B20302030203539352E32373536203834312E38383938205D202F506172656E74203720302052202F5265736F7572636573203C3C0A2F466F6E74203120302052202F50726F63536574205B202F504446202F54657874202F496D61676542202F496D61676543202F496D61676549205D0A3E3E202F526F746174652030202F5472616E73203C3C0A0A3E3E200A20202F54797065202F506167650A3E3E0A656E646F626A0A352030206F626A0A3C3C0A2F506167654D6F6465202F5573654E6F6E65202F5061676573203720302052202F54797065202F436174616C6F670A3E3E0A656E646F626A0A362030206F626A0A3C3C0A2F417574686F722028616E6F6E796D6F757329202F4372656174696F6E446174652028443A32303030303130313030303030302B30302730302729202F43726561746F722028616E6F6E796D6F757329202F4B6579776F726473202829202F4D6F64446174652028443A32303030303130313030303030302B30302730302729202F50726F647563657220285265706F72744C616220504446204C696272617279202D205C286F70656E736F757263655C2929200A20202F5375626A6563742028756E73706563696669656429202F5469746C652028467265696768742073657276696365732061677265656D656E7429202F54726170706564202F46616C73650A3E3E0A656E646F626A0A372030206F626A0A3C3C0A2F436F756E742031202F4B696473205B203420302052205D202F54797065202F50616765730A3E3E0A656E646F626A0A382030206F626A0A3C3C0A2F46696C746572205B202F415343494938354465636F6465202F466C6174654465636F6465205D202F4C656E677468203332310A3E3E0A73747265616D0A476174255C627438276D27535A3A304D522D37756A28293F4A5C6C3F245A62564369352D3F6A27226E6C285F2B26603B473D2745753C41242625404E5E4030685F5A74352A2A4343604F236760485965233C3E2563524C4E65673D31503E56234931452C412831443D695A232F67596851584B2A5D4A6A42472B39443B64564C64505725656D30244045352C4B22557448283674693E6F6D62263C442B325528544E2B554D644D464B662C3C325A616353372F6F2865722334706D696760624E6B6660292650442963342C2A234E6E2E41345E5E712F616253603D563D60395F506F725A654E44372A3D6B2E525670683C2C416D5D2849422A5657616A2B6E252A523B4A6F6E4957732535366365395B6F43343B6E465E4856605E363E35753437726A645654262772714F57403471236B5B452F3029286F70472B2166433A7E3E656E6473747265616D0A656E646F626A0A787265660A3020390A303030303030303030302036353533352066200A30303030303030303631203030303030206E200A30303030303030313032203030303030206E200A30303030303030323039203030303030206E200A30303030303030333231203030303030206E200A30303030303030353234203030303030206E200A30303030303030353932203030303030206E200A30303030303030383731203030303030206E200A30303030303030393330203030303030206E200A747261696C65720A3C3C0A2F4944200A5B3C63663237386235376265376633313435663736396231373737353536636163383E3C63663237386235376265376633313435663736396231373737353536636163383E5D0A25205265706F72744C61622067656E6572617465642050444620646F63756D656E74202D2D2064696765737420286F70656E736F75726365290A0A2F496E666F2036203020520A2F526F6F742035203020520A2F53697A6520390A3E3E0A7374617274787265660A313334310A2525454F460A',
        'In Review', '2026-12-08 14:10:00', NULL, NULL,
-       c.user_id, ga.user_id, 7
-FROM `USER` c, `USER` ga
-WHERE c.email  = 'charles.forstman@forstmancapital.test'
-  AND ga.email = 'mike.ross@ashfordlegal.test';
+       cli_user.user_id, att_user.user_id, 7
+FROM `USER` cli_user, `USER` att_user
+WHERE cli_user.email  = 'charles.forstman@forstmancapital.test'
+  AND att_user.email = 'mike.ross@ashfordlegal.test';
 
 -- Doc review 3: Gillis, Completed by Rachel, with feedback.
 INSERT INTO DOC_REVIEW (title, document_name, document_data, status, submitted_at, feedback, completed_at,
@@ -262,10 +262,10 @@ SELECT 'Employment contract template',
        'Completed', '2026-12-01 11:00:00',
        'Clause 4 on termination is ambiguous; add a definition of cause. Probation wording is acceptable.',
        '2026-12-03 16:45:00',
-       c.user_id, ga.user_id, 8
-FROM `USER` c, `USER` ga
-WHERE c.email  = 'walter.gillis@gillisindustries.test'
-  AND ga.email = 'rachel.zane@ashfordlegal.test';
+       cli_user.user_id, att_user.user_id, 8
+FROM `USER` cli_user, `USER` att_user
+WHERE cli_user.email  = 'walter.gillis@gillisindustries.test'
+  AND att_user.email = 'rachel.zane@ashfordlegal.test';
 
 -- Doc review 4: Forstman Capital, Pending but UNPAID (invoice 9 Due): must stay
 -- hidden from attorneys until its payment is verified.
@@ -274,43 +274,43 @@ INSERT INTO DOC_REVIEW (title, document_name, document_data, status, submitted_a
 SELECT 'Warehouse insurance policy',
        'warehouse_insurance_policy.pdf', X'255044462D312E330A25938C8B9E205265706F72744C61622047656E6572617465642050444620646F63756D656E7420286F70656E736F75726365290A312030206F626A0A3C3C0A2F4631203220302052202F46322033203020520A3E3E0A656E646F626A0A322030206F626A0A3C3C0A2F42617365466F6E74202F48656C766574696361202F456E636F64696E67202F57696E416E7369456E636F64696E67202F4E616D65202F4631202F53756274797065202F5479706531202F54797065202F466F6E740A3E3E0A656E646F626A0A332030206F626A0A3C3C0A2F42617365466F6E74202F48656C7665746963612D426F6C64202F456E636F64696E67202F57696E416E7369456E636F64696E67202F4E616D65202F4632202F53756274797065202F5479706531202F54797065202F466F6E740A3E3E0A656E646F626A0A342030206F626A0A3C3C0A2F436F6E74656E7473203820302052202F4D65646961426F78205B20302030203539352E32373536203834312E38383938205D202F506172656E74203720302052202F5265736F7572636573203C3C0A2F466F6E74203120302052202F50726F63536574205B202F504446202F54657874202F496D61676542202F496D61676543202F496D61676549205D0A3E3E202F526F746174652030202F5472616E73203C3C0A0A3E3E200A20202F54797065202F506167650A3E3E0A656E646F626A0A352030206F626A0A3C3C0A2F506167654D6F6465202F5573654E6F6E65202F5061676573203720302052202F54797065202F436174616C6F670A3E3E0A656E646F626A0A362030206F626A0A3C3C0A2F417574686F722028616E6F6E796D6F757329202F4372656174696F6E446174652028443A32303030303130313030303030302B30302730302729202F43726561746F722028616E6F6E796D6F757329202F4B6579776F726473202829202F4D6F64446174652028443A32303030303130313030303030302B30302730302729202F50726F647563657220285265706F72744C616220504446204C696272617279202D205C286F70656E736F757263655C2929200A20202F5375626A6563742028756E73706563696669656429202F5469746C65202857617265686F75736520696E737572616E636520706F6C69637929202F54726170706564202F46616C73650A3E3E0A656E646F626A0A372030206F626A0A3C3C0A2F436F756E742031202F4B696473205B203420302052205D202F54797065202F50616765730A3E3E0A656E646F626A0A382030206F626A0A3C3C0A2F46696C746572205B202F415343494938354465636F6465202F466C6174654465636F6465205D202F4C656E677468203330320A3E3E0A73747265616D0A4761742646623D566A6B27462A4B4454416A34584D60402D555B4F7463602640723A5B2560713A54413C4941334C6A615647366046732E50582469636160674B2A335A62544F60574C524161233D3D5836544E35513D4021747357595232542B6B4A3B712842262F28303E73612E42256F5573676A5342533660635C304C30546F504C2B70595E316F475D213A543025216165604D6D51694531446C55496F354A6C2E2C563F5E2A3E24516A3E60545C31276C5458315E5C306C41513F5159314737476F6047274A276F58252644354D262E59246E26704466393D425B745C2D5D4C28742541535E2D596E5C3E70606970555935353F483E586842573E5C58584C43465C6F225C496622212E266639515E3848642F7263665774646765614064713224592F5D2F605F683B6E7E3E656E6473747265616D0A656E646F626A0A787265660A3020390A303030303030303030302036353533352066200A30303030303030303631203030303030206E200A30303030303030313032203030303030206E200A30303030303030323039203030303030206E200A30303030303030333231203030303030206E200A30303030303030353234203030303030206E200A30303030303030353932203030303030206E200A30303030303030383731203030303030206E200A30303030303030393330203030303030206E200A747261696C65720A3C3C0A2F4944200A5B3C36303937393037393861616337633238613461383463613438303061373935353E3C36303937393037393861616337633238613461383463613438303061373935353E5D0A25205265706F72744C61622067656E6572617465642050444620646F63756D656E74202D2D2064696765737420286F70656E736F75726365290A0A2F496E666F2036203020520A2F526F6F742035203020520A2F53697A6520390A3E3E0A7374617274787265660A313332320A2525454F460A',
        'Pending', '2026-12-10 10:20:00', NULL, NULL,
-       c.user_id, NULL, 9
-FROM `USER` c WHERE c.email = 'charles.forstman@forstmancapital.test';
+       cli_user.user_id, NULL, 9
+FROM `USER` cli_user WHERE cli_user.email = 'charles.forstman@forstmancapital.test';
 
 -- Verified payments for the four Paid invoices (admin_id = the admin, verified_at set).
 -- Invoice 4 -> payment 1, invoice 6 -> 2, invoice 7 -> 3, invoice 8 -> 4.
 INSERT INTO PAYMENT (payment_id, amount, paid_at, method, invoice_id, admin_id, verified_at, client_id)
-SELECT 1, i.amount, '2026-11-11 10:00:00', 'Bank transfer', i.invoice_id, a.user_id, '2026-11-11 10:30:00',
-       COALESCE((SELECT client_id FROM `CASE` WHERE invoice_id = i.invoice_id),
-                (SELECT client_id FROM DOC_REVIEW WHERE invoice_id = i.invoice_id))
-FROM INVOICE i, ADMIN a WHERE i.invoice_id = 4;
+SELECT 1, inv.amount, '2026-11-11 10:00:00', 'Bank transfer', inv.invoice_id, adm.user_id, '2026-11-11 10:30:00',
+       COALESCE((SELECT client_id FROM `CASE` WHERE invoice_id = inv.invoice_id),
+                (SELECT client_id FROM DOC_REVIEW WHERE invoice_id = inv.invoice_id))
+FROM INVOICE inv, ADMIN adm WHERE inv.invoice_id = 4;
 
 INSERT INTO PAYMENT (payment_id, amount, paid_at, method, invoice_id, admin_id, verified_at, client_id)
-SELECT 2, i.amount, '2026-12-07 09:45:00', 'Card', i.invoice_id, a.user_id, '2026-12-07 10:00:00',
-       COALESCE((SELECT client_id FROM `CASE` WHERE invoice_id = i.invoice_id),
-                (SELECT client_id FROM DOC_REVIEW WHERE invoice_id = i.invoice_id))
-FROM INVOICE i, ADMIN a WHERE i.invoice_id = 6;
+SELECT 2, inv.amount, '2026-12-07 09:45:00', 'Card', inv.invoice_id, adm.user_id, '2026-12-07 10:00:00',
+       COALESCE((SELECT client_id FROM `CASE` WHERE invoice_id = inv.invoice_id),
+                (SELECT client_id FROM DOC_REVIEW WHERE invoice_id = inv.invoice_id))
+FROM INVOICE inv, ADMIN adm WHERE inv.invoice_id = 6;
 
 INSERT INTO PAYMENT (payment_id, amount, paid_at, method, invoice_id, admin_id, verified_at, client_id)
-SELECT 3, i.amount, '2026-12-08 14:30:00', 'Card', i.invoice_id, a.user_id, '2026-12-08 15:00:00',
-       COALESCE((SELECT client_id FROM `CASE` WHERE invoice_id = i.invoice_id),
-                (SELECT client_id FROM DOC_REVIEW WHERE invoice_id = i.invoice_id))
-FROM INVOICE i, ADMIN a WHERE i.invoice_id = 7;
+SELECT 3, inv.amount, '2026-12-08 14:30:00', 'Card', inv.invoice_id, adm.user_id, '2026-12-08 15:00:00',
+       COALESCE((SELECT client_id FROM `CASE` WHERE invoice_id = inv.invoice_id),
+                (SELECT client_id FROM DOC_REVIEW WHERE invoice_id = inv.invoice_id))
+FROM INVOICE inv, ADMIN adm WHERE inv.invoice_id = 7;
 
 INSERT INTO PAYMENT (payment_id, amount, paid_at, method, invoice_id, admin_id, verified_at, client_id)
-SELECT 4, i.amount, '2026-12-01 11:15:00', 'Bank transfer', i.invoice_id, a.user_id, '2026-12-01 12:00:00',
-       COALESCE((SELECT client_id FROM `CASE` WHERE invoice_id = i.invoice_id),
-                (SELECT client_id FROM DOC_REVIEW WHERE invoice_id = i.invoice_id))
-FROM INVOICE i, ADMIN a WHERE i.invoice_id = 8;
+SELECT 4, inv.amount, '2026-12-01 11:15:00', 'Bank transfer', inv.invoice_id, adm.user_id, '2026-12-01 12:00:00',
+       COALESCE((SELECT client_id FROM `CASE` WHERE invoice_id = inv.invoice_id),
+                (SELECT client_id FROM DOC_REVIEW WHERE invoice_id = inv.invoice_id))
+FROM INVOICE inv, ADMIN adm WHERE inv.invoice_id = 8;
 
 -- One UNVERIFIED payment: Walter paid case invoice 2 (Trademark infringement claim)
 -- in the app. admin_id and verified_at are NULL and the invoice stays Due until an
 -- Admin verifies it. Invoice 9 is deliberately NOT used: it stays unpaid for the live demo.
 INSERT INTO PAYMENT (payment_id, amount, paid_at, method, invoice_id, admin_id, verified_at, client_id)
-SELECT 5, i.amount, '2026-12-09 15:20:00', 'Card', i.invoice_id, NULL, NULL,
-       COALESCE((SELECT client_id FROM `CASE` WHERE invoice_id = i.invoice_id),
-                (SELECT client_id FROM DOC_REVIEW WHERE invoice_id = i.invoice_id))
-FROM INVOICE i WHERE i.invoice_id = 2;
+SELECT 5, inv.amount, '2026-12-09 15:20:00', 'Card', inv.invoice_id, NULL, NULL,
+       COALESCE((SELECT client_id FROM `CASE` WHERE invoice_id = inv.invoice_id),
+                (SELECT client_id FROM DOC_REVIEW WHERE invoice_id = inv.invoice_id))
+FROM INVOICE inv WHERE inv.invoice_id = 2;
 
 -- Feedback on the Done case only.
 INSERT INTO FEEDBACK (rating, `comment`, given_at, case_id)
@@ -321,45 +321,45 @@ FROM `CASE` WHERE title = 'Regulatory compliance defence';
 -- the next three working days (Sunday to Thursday) and one about a week ago.
 -- No overlaps for the same lawyer; Mike's two slots touch (11:00) but do not overlap.
 INSERT INTO CONSULTATION (consult_date, start_time, end_time, client_id, lawyer_id)
-SELECT CURDATE() + INTERVAL (CASE DAYOFWEEK(CURDATE()) WHEN 5 THEN 3 WHEN 6 THEN 2 ELSE 1 END) DAY, '10:00:00', '11:00:00', c.user_id, l.user_id
-FROM `USER` c, `USER` l
-WHERE c.email = 'walter.gillis@gillisindustries.test' AND l.email = 'mike.ross@ashfordlegal.test';
+SELECT CURDATE() + INTERVAL (CASE DAYOFWEEK(CURDATE()) WHEN 5 THEN 3 WHEN 6 THEN 2 ELSE 1 END) DAY, '10:00:00', '11:00:00', cli_user.user_id, law_user.user_id
+FROM `USER` cli_user, `USER` law_user
+WHERE cli_user.email = 'walter.gillis@gillisindustries.test' AND law_user.email = 'mike.ross@ashfordlegal.test';
 
 INSERT INTO CONSULTATION (consult_date, start_time, end_time, client_id, lawyer_id)
-SELECT CURDATE() + INTERVAL (CASE DAYOFWEEK(CURDATE()) WHEN 5 THEN 3 WHEN 6 THEN 2 ELSE 1 END) DAY, '11:00:00', '12:00:00', c.user_id, l.user_id
-FROM `USER` c, `USER` l
-WHERE c.email = 'charles.forstman@forstmancapital.test' AND l.email = 'mike.ross@ashfordlegal.test';
+SELECT CURDATE() + INTERVAL (CASE DAYOFWEEK(CURDATE()) WHEN 5 THEN 3 WHEN 6 THEN 2 ELSE 1 END) DAY, '11:00:00', '12:00:00', cli_user.user_id, law_user.user_id
+FROM `USER` cli_user, `USER` law_user
+WHERE cli_user.email = 'charles.forstman@forstmancapital.test' AND law_user.email = 'mike.ross@ashfordlegal.test';
 
 INSERT INTO CONSULTATION (consult_date, start_time, end_time, client_id, lawyer_id)
-SELECT CURDATE() + INTERVAL (CASE DAYOFWEEK(CURDATE()) WHEN 4 THEN 4 WHEN 5 THEN 4 WHEN 6 THEN 3 ELSE 2 END) DAY, '14:00:00', '15:00:00', c.user_id, l.user_id
-FROM `USER` c, `USER` l
-WHERE c.email = 'charles.forstman@forstmancapital.test' AND l.email = 'rachel.zane@ashfordlegal.test';
+SELECT CURDATE() + INTERVAL (CASE DAYOFWEEK(CURDATE()) WHEN 4 THEN 4 WHEN 5 THEN 4 WHEN 6 THEN 3 ELSE 2 END) DAY, '14:00:00', '15:00:00', cli_user.user_id, law_user.user_id
+FROM `USER` cli_user, `USER` law_user
+WHERE cli_user.email = 'charles.forstman@forstmancapital.test' AND law_user.email = 'rachel.zane@ashfordlegal.test';
 
 INSERT INTO CONSULTATION (consult_date, start_time, end_time, client_id, lawyer_id)
-SELECT CURDATE() + INTERVAL (CASE DAYOFWEEK(CURDATE()) WHEN 3 THEN 5 WHEN 4 THEN 5 WHEN 5 THEN 5 WHEN 6 THEN 4 ELSE 3 END) DAY, '09:00:00', '09:30:00', c.user_id, l.user_id
-FROM `USER` c, `USER` l
-WHERE c.email = 'walter.gillis@gillisindustries.test' AND l.email = 'harvey.specter@ashfordlegal.test';
+SELECT CURDATE() + INTERVAL (CASE DAYOFWEEK(CURDATE()) WHEN 3 THEN 5 WHEN 4 THEN 5 WHEN 5 THEN 5 WHEN 6 THEN 4 ELSE 3 END) DAY, '09:00:00', '09:30:00', cli_user.user_id, law_user.user_id
+FROM `USER` cli_user, `USER` law_user
+WHERE cli_user.email = 'walter.gillis@gillisindustries.test' AND law_user.email = 'harvey.specter@ashfordlegal.test';
 
 INSERT INTO CONSULTATION (consult_date, start_time, end_time, client_id, lawyer_id)
-SELECT CURDATE() - INTERVAL (CASE DAYOFWEEK(CURDATE()) WHEN 6 THEN 8 WHEN 7 THEN 9 ELSE 7 END) DAY, '15:00:00', '16:00:00', c.user_id, l.user_id
-FROM `USER` c, `USER` l
-WHERE c.email = 'walter.gillis@gillisindustries.test' AND l.email = 'rachel.zane@ashfordlegal.test';
+SELECT CURDATE() - INTERVAL (CASE DAYOFWEEK(CURDATE()) WHEN 6 THEN 8 WHEN 7 THEN 9 ELSE 7 END) DAY, '15:00:00', '16:00:00', cli_user.user_id, law_user.user_id
+FROM `USER` cli_user, `USER` law_user
+WHERE cli_user.email = 'walter.gillis@gillisindustries.test' AND law_user.email = 'rachel.zane@ashfordlegal.test';
 
 -- Leave requests: one of each status, so Feature 9 has a Pending one to decide.
 -- The Pending one starts two weeks from today; the other two are in the past.
 INSERT INTO LEAVE_REQUEST (leave_id, start_date, end_date, status, attorney_id, partner_id)
-SELECT 1, CURDATE() + INTERVAL 14 DAY, CURDATE() + INTERVAL 20 DAY, 'Pending', ga.user_id, NULL
-FROM `USER` ga WHERE ga.email = 'mike.ross@ashfordlegal.test';
+SELECT 1, CURDATE() + INTERVAL 14 DAY, CURDATE() + INTERVAL 20 DAY, 'Pending', att_user.user_id, NULL
+FROM `USER` att_user WHERE att_user.email = 'mike.ross@ashfordlegal.test';
 
 INSERT INTO LEAVE_REQUEST (leave_id, start_date, end_date, status, attorney_id, partner_id)
-SELECT 2, CURDATE() - INTERVAL 13 DAY, CURDATE() - INTERVAL 12 DAY, 'Approved', ga.user_id, mp.user_id
-FROM `USER` ga, `USER` mp
-WHERE ga.email = 'rachel.zane@ashfordlegal.test' AND mp.email = 'harvey.specter@ashfordlegal.test';
+SELECT 2, CURDATE() - INTERVAL 13 DAY, CURDATE() - INTERVAL 12 DAY, 'Approved', att_user.user_id, mp_user.user_id
+FROM `USER` att_user, `USER` mp_user
+WHERE att_user.email = 'rachel.zane@ashfordlegal.test' AND mp_user.email = 'harvey.specter@ashfordlegal.test';
 
 INSERT INTO LEAVE_REQUEST (leave_id, start_date, end_date, status, attorney_id, partner_id)
-SELECT 3, CURDATE() - INTERVAL 37 DAY, CURDATE() - INTERVAL 36 DAY, 'Rejected', ga.user_id, mp.user_id
-FROM `USER` ga, `USER` mp
-WHERE ga.email = 'mike.ross@ashfordlegal.test' AND mp.email = 'harvey.specter@ashfordlegal.test';
+SELECT 3, CURDATE() - INTERVAL 37 DAY, CURDATE() - INTERVAL 36 DAY, 'Rejected', att_user.user_id, mp_user.user_id
+FROM `USER` att_user, `USER` mp_user
+WHERE att_user.email = 'mike.ross@ashfordlegal.test' AND mp_user.email = 'harvey.specter@ashfordlegal.test';
 
 -- Why request 3 was rejected.
 UPDATE LEAVE_REQUEST SET rejection_reason = 'A court hearing is scheduled on those dates.' WHERE leave_id = 3;
@@ -381,15 +381,15 @@ COMMIT;
 -- =====================================================================
 
 -- Check 1: a lawyer who is in BOTH subtype tables.
-SELECT ga.user_id
-FROM GENERAL_ATTORNEY ga
-JOIN MANAGING_PARTNER mp ON mp.user_id = ga.user_id;
+SELECT gatt.user_id
+FROM GENERAL_ATTORNEY gatt
+JOIN MANAGING_PARTNER mpart ON mpart.user_id = gatt.user_id;
 
 -- Check 2: a lawyer who is in NEITHER subtype table.
-SELECT l.user_id
-FROM LAWYER l
-WHERE l.user_id NOT IN (SELECT user_id FROM GENERAL_ATTORNEY)
-  AND l.user_id NOT IN (SELECT user_id FROM MANAGING_PARTNER);
+SELECT law.user_id
+FROM LAWYER law
+WHERE law.user_id NOT IN (SELECT user_id FROM GENERAL_ATTORNEY)
+  AND law.user_id NOT IN (SELECT user_id FROM MANAGING_PARTNER);
 
 -- Check 3: an Ongoing or Done case missing its attorney, partner or assigned date.
 SELECT case_id, status FROM `CASE`
@@ -405,27 +405,27 @@ WHERE status = 'Pending'
 -- declined), and its amount must equal the invoice amount. Returns a payment that is
 -- verified (admin_id set) otherwise, or unverified (admin_id NULL) while its invoice is not Due,
 -- or whose admin_id and verified_at are not both NULL / both set.
-SELECT p.payment_id FROM PAYMENT p
-JOIN INVOICE i ON i.invoice_id = p.invoice_id
-WHERE p.amount <> i.amount
-   OR (p.admin_id IS NOT NULL AND i.status NOT IN ('Paid', 'Refunded'))
-   OR (p.admin_id IS NULL     AND i.status <> 'Due')
-   OR (p.admin_id IS NULL) <> (p.verified_at IS NULL);
+SELECT pay.payment_id FROM PAYMENT pay
+JOIN INVOICE inv ON inv.invoice_id = pay.invoice_id
+WHERE pay.amount <> inv.amount
+   OR (pay.admin_id IS NOT NULL AND inv.status NOT IN ('Paid', 'Refunded'))
+   OR (pay.admin_id IS NULL     AND inv.status <> 'Due')
+   OR (pay.admin_id IS NULL) <> (pay.verified_at IS NULL);
 
 -- Check 6: a Paid invoice with no payment.
-SELECT i.invoice_id FROM INVOICE i
-LEFT JOIN PAYMENT p ON p.invoice_id = i.invoice_id
-WHERE i.status = 'Paid' AND p.payment_id IS NULL;
+SELECT inv.invoice_id FROM INVOICE inv
+LEFT JOIN PAYMENT pay ON pay.invoice_id = inv.invoice_id
+WHERE inv.status = 'Paid' AND pay.payment_id IS NULL;
 
 -- Check 7: a payment whose client is not the client being billed.
-SELECT p.payment_id FROM PAYMENT p
-WHERE p.client_id <> COALESCE((SELECT client_id FROM `CASE` WHERE invoice_id = p.invoice_id),
-                              (SELECT client_id FROM DOC_REVIEW WHERE invoice_id = p.invoice_id));
+SELECT pay.payment_id FROM PAYMENT pay
+WHERE pay.client_id <> COALESCE((SELECT client_id FROM `CASE` WHERE invoice_id = pay.invoice_id),
+                              (SELECT client_id FROM DOC_REVIEW WHERE invoice_id = pay.invoice_id));
 
 -- Check 8: feedback on a case that is not Done.
-SELECT f.feedback_id FROM FEEDBACK f
-JOIN `CASE` c ON c.case_id = f.case_id
-WHERE c.status <> 'Done';
+SELECT fb.feedback_id FROM FEEDBACK fb
+JOIN `CASE` cas ON cas.case_id = fb.case_id
+WHERE cas.status <> 'Done';
 
 -- Check 9: a doc review whose status does not match its attorney, feedback and completion.
 SELECT review_id, status FROM DOC_REVIEW
@@ -434,12 +434,12 @@ WHERE (status = 'Pending'   AND (attorney_id IS NOT NULL OR feedback IS NOT NULL
    OR (status = 'Completed' AND (attorney_id IS NULL OR feedback IS NULL OR completed_at IS NULL));
 
 -- Check 10: overlapping consultations for the same lawyer.
-SELECT a.consultation_id, b.consultation_id AS overlaps_with
-FROM CONSULTATION a
-JOIN CONSULTATION b
-  ON a.lawyer_id = b.lawyer_id AND a.consult_date = b.consult_date
- AND a.consultation_id < b.consultation_id
- AND a.start_time < b.end_time AND b.start_time < a.end_time;
+SELECT cons1.consultation_id, cons2.consultation_id AS overlaps_with
+FROM CONSULTATION cons1
+JOIN CONSULTATION cons2
+  ON cons1.lawyer_id = cons2.lawyer_id AND cons1.consult_date = cons2.consult_date
+ AND cons1.consultation_id < cons2.consultation_id
+ AND cons1.start_time < cons2.end_time AND cons2.start_time < cons1.end_time;
 
 -- Check 11: a decided leave request with no partner, or a Pending one with a partner.
 SELECT leave_id, status FROM LEAVE_REQUEST
@@ -447,28 +447,28 @@ WHERE (status = 'Pending' AND partner_id IS NOT NULL)
    OR (status <> 'Pending' AND partner_id IS NULL);
 
 -- Check 12: a user who is in no subclass table (USER_ROLE has no row for them).
-SELECT u.user_id
-FROM `USER` u
-LEFT JOIN USER_ROLE r ON r.user_id = u.user_id
-WHERE r.user_id IS NULL;
+SELECT usr.user_id
+FROM `USER` usr
+LEFT JOIN USER_ROLE urole ON urole.user_id = usr.user_id
+WHERE urole.user_id IS NULL;
 
 -- Check 13: a user who is in more than one of ADMIN, CLIENT, LAWYER.
-SELECT u.user_id
-FROM `USER` u
-WHERE (u.user_id IN (SELECT user_id FROM ADMIN))
-    + (u.user_id IN (SELECT user_id FROM CLIENT))
-    + (u.user_id IN (SELECT user_id FROM LAWYER)) > 1;
+SELECT usr.user_id
+FROM `USER` usr
+WHERE (usr.user_id IN (SELECT user_id FROM ADMIN))
+    + (usr.user_id IN (SELECT user_id FROM CLIENT))
+    + (usr.user_id IN (SELECT user_id FROM LAWYER)) > 1;
 
 -- Check 14: an invoice used by both a case and a doc review.
-SELECT c.invoice_id
-FROM `CASE` c
-JOIN DOC_REVIEW d ON d.invoice_id = c.invoice_id;
+SELECT cas.invoice_id
+FROM `CASE` cas
+JOIN DOC_REVIEW rev ON rev.invoice_id = cas.invoice_id;
 
 -- Check 15: a doc review that left Pending while its invoice is not Paid.
-SELECT d.review_id, d.status
-FROM DOC_REVIEW d
-JOIN INVOICE i ON i.invoice_id = d.invoice_id
-WHERE d.status <> 'Pending' AND i.status <> 'Paid';
+SELECT rev.review_id, rev.status
+FROM DOC_REVIEW rev
+JOIN INVOICE inv ON inv.invoice_id = rev.invoice_id
+WHERE rev.status <> 'Pending' AND inv.status <> 'Paid';
 
 -- Check 16: a doc review whose stored file is not a PDF (a PDF starts with %PDF-).
 SELECT review_id, document_name FROM DOC_REVIEW

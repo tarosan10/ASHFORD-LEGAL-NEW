@@ -37,23 +37,23 @@ def reviews():
         # Pending reviews whose payment is not verified yet never appear here.
         cur.execute(
             """
-            SELECT d.review_id, d.title, d.submitted_at, c.company_name
-            FROM DOC_REVIEW d
-            JOIN INVOICE i ON i.invoice_id = d.invoice_id
-            JOIN CLIENT c ON c.user_id = d.client_id
-            WHERE d.status = 'Pending' AND i.status = 'Paid'
-            ORDER BY d.submitted_at, d.review_id
+            SELECT rev.review_id, rev.title, rev.submitted_at, cli.company_name
+            FROM DOC_REVIEW rev
+            JOIN INVOICE inv ON inv.invoice_id = rev.invoice_id
+            JOIN CLIENT cli ON cli.user_id = rev.client_id
+            WHERE rev.status = 'Pending' AND inv.status = 'Paid'
+            ORDER BY rev.submitted_at, rev.review_id
             """
         )
         available = cur.fetchall()
         # Reviews this attorney accepted: In Review first, then Completed.
         cur.execute(
             """
-            SELECT d.review_id, d.title, d.status, d.submitted_at, d.completed_at, c.company_name
-            FROM DOC_REVIEW d
-            JOIN CLIENT c ON c.user_id = d.client_id
-            WHERE d.attorney_id = %s
-            ORDER BY (d.status = 'Completed'), d.submitted_at, d.review_id
+            SELECT rev.review_id, rev.title, rev.status, rev.submitted_at, rev.completed_at, cli.company_name
+            FROM DOC_REVIEW rev
+            JOIN CLIENT cli ON cli.user_id = rev.client_id
+            WHERE rev.attorney_id = %s
+            ORDER BY (rev.status = 'Completed'), rev.submitted_at, rev.review_id
             """,
             (session["user_id"],),
         )
@@ -75,16 +75,16 @@ def review(review_id):
         # Anything else (unpaid, or another attorney's) is treated as not found.
         cur.execute(
             """
-            SELECT d.review_id, d.title, d.document_name, LENGTH(d.document_data) AS document_size,
-                   d.status, d.submitted_at,
-                   d.feedback, d.completed_at, d.attorney_id,
-                   c.company_name, u.name AS client_name
-            FROM DOC_REVIEW d
-            JOIN INVOICE i ON i.invoice_id = d.invoice_id
-            JOIN CLIENT c ON c.user_id = d.client_id
-            JOIN `USER` u ON u.user_id = d.client_id
-            WHERE d.review_id = %s
-              AND ((d.status = 'Pending' AND i.status = 'Paid') OR d.attorney_id = %s)
+            SELECT rev.review_id, rev.title, rev.document_name, LENGTH(rev.document_data) AS document_size,
+                   rev.status, rev.submitted_at,
+                   rev.feedback, rev.completed_at, rev.attorney_id,
+                   cli.company_name, cli_user.name AS client_name
+            FROM DOC_REVIEW rev
+            JOIN INVOICE inv ON inv.invoice_id = rev.invoice_id
+            JOIN CLIENT cli ON cli.user_id = rev.client_id
+            JOIN `USER` cli_user ON cli_user.user_id = rev.client_id
+            WHERE rev.review_id = %s
+              AND ((rev.status = 'Pending' AND inv.status = 'Paid') OR rev.attorney_id = %s)
             """,
             (review_id, session["user_id"]),
         )
@@ -107,11 +107,11 @@ def document(review_id):
         # Only a paid Pending review, or one assigned to this attorney, can be downloaded.
         cur.execute(
             """
-            SELECT d.document_name, d.document_data
-            FROM DOC_REVIEW d
-            JOIN INVOICE i ON i.invoice_id = d.invoice_id
-            WHERE d.review_id = %s
-              AND ((d.status = 'Pending' AND i.status = 'Paid') OR d.attorney_id = %s)
+            SELECT rev.document_name, rev.document_data
+            FROM DOC_REVIEW rev
+            JOIN INVOICE inv ON inv.invoice_id = rev.invoice_id
+            WHERE rev.review_id = %s
+              AND ((rev.status = 'Pending' AND inv.status = 'Paid') OR rev.attorney_id = %s)
             """,
             (review_id, session["user_id"]),
         )
@@ -228,7 +228,7 @@ def mark_done(case_id):
         cur.execute(
             "UPDATE `CASE` SET status = 'Done' "
             "WHERE case_id = %s AND attorney_id = %s AND status = 'Ongoing' "
-            "AND EXISTS (SELECT 1 FROM INVOICE i WHERE i.invoice_id = `CASE`.invoice_id AND i.status = 'Paid')",
+            "AND EXISTS (SELECT 1 FROM INVOICE inv WHERE inv.invoice_id = `CASE`.invoice_id AND inv.status = 'Paid')",
             (case_id, session["user_id"]),
         )
         done = cur.rowcount == 1
@@ -329,8 +329,8 @@ def leave():
         requests_ = cur.fetchall()
         # The reasons of my own requests only (joined to filter by attorney).
         cur.execute(
-            "SELECT r.leave_id, r.reason FROM LEAVE_REASONS r "
-            "JOIN LEAVE_REQUEST l ON l.leave_id = r.leave_id WHERE l.attorney_id = %s",
+            "SELECT lrsn.leave_id, lrsn.reason FROM LEAVE_REASONS lrsn "
+            "JOIN LEAVE_REQUEST lreq ON lreq.leave_id = lrsn.leave_id WHERE lreq.attorney_id = %s",
             (session["user_id"],),
         )
         rows = cur.fetchall()

@@ -28,11 +28,11 @@ def cover_consultations(cur, attorney_id, start_date, end_date):
     today = now.date().isoformat()
     # Bookings of this attorney inside the leave that have not started yet.
     cur.execute(
-        "SELECT k.consultation_id, k.consult_date, k.start_time, k.end_time, k.client_id, "
-        "c.company_name, c.contact_phone "
-        "FROM CONSULTATION k JOIN CLIENT c ON c.user_id = k.client_id "
-        "WHERE k.lawyer_id = %s AND k.consult_date BETWEEN %s AND %s "
-        "AND (k.consult_date > %s OR (k.consult_date = %s AND k.start_time > %s)) FOR UPDATE",
+        "SELECT cons.consultation_id, cons.consult_date, cons.start_time, cons.end_time, cons.client_id, "
+        "cli.company_name, cli.contact_phone "
+        "FROM CONSULTATION cons JOIN CLIENT cli ON cli.user_id = cons.client_id "
+        "WHERE cons.lawyer_id = %s AND cons.consult_date BETWEEN %s AND %s "
+        "AND (cons.consult_date > %s OR (cons.consult_date = %s AND cons.start_time > %s)) FOR UPDATE",
         (attorney_id, start_date, end_date, today, today, now.strftime("%H:%M:%S")),
     )
     notes = []
@@ -40,13 +40,13 @@ def cover_consultations(cur, attorney_id, start_date, end_date):
         day, start, end = str(day), clock(start), clock(end)
         # One General Attorney who is not on leave that day and not booked at that time.
         cur.execute(
-            "SELECT g.user_id, u.name FROM GENERAL_ATTORNEY g JOIN `USER` u ON u.user_id = g.user_id "
-            "WHERE g.user_id <> %s "
-            "AND NOT EXISTS (SELECT 1 FROM LEAVE_REQUEST l WHERE l.attorney_id = g.user_id "
-            "AND l.status = 'Approved' AND %s BETWEEN l.start_date AND l.end_date) "
-            "AND NOT EXISTS (SELECT 1 FROM CONSULTATION k WHERE k.lawyer_id = g.user_id "
-            "AND k.consult_date = %s AND k.start_time < %s AND k.end_time > %s) "
-            "ORDER BY g.user_id LIMIT 1 FOR UPDATE",
+            "SELECT gatt.user_id, att_user.name FROM GENERAL_ATTORNEY gatt JOIN `USER` att_user ON att_user.user_id = gatt.user_id "
+            "WHERE gatt.user_id <> %s "
+            "AND NOT EXISTS (SELECT 1 FROM LEAVE_REQUEST lreq WHERE lreq.attorney_id = gatt.user_id "
+            "AND lreq.status = 'Approved' AND %s BETWEEN lreq.start_date AND lreq.end_date) "
+            "AND NOT EXISTS (SELECT 1 FROM CONSULTATION cons WHERE cons.lawyer_id = gatt.user_id "
+            "AND cons.consult_date = %s AND cons.start_time < %s AND cons.end_time > %s) "
+            "ORDER BY gatt.user_id LIMIT 1 FOR UPDATE",
             (attorney_id, day, day, end, start),
         )
         colleague = cur.fetchone()
@@ -127,8 +127,8 @@ def decline(case_id):
         cur = conn.cursor()
         # Lock the case and its invoice so no payment can change in the middle.
         cur.execute(
-            "SELECT i.invoice_id, i.status FROM `CASE` c JOIN INVOICE i ON i.invoice_id = c.invoice_id "
-            "WHERE c.case_id = %s AND c.status = 'Pending' FOR UPDATE",
+            "SELECT inv.invoice_id, inv.status FROM `CASE` cas JOIN INVOICE inv ON inv.invoice_id = cas.invoice_id "
+            "WHERE cas.case_id = %s AND cas.status = 'Pending' FOR UPDATE",
             (case_id,),
         )
         invoice = cur.fetchone()
@@ -169,21 +169,21 @@ def cases():
         # Pending cases, oldest first, with client company, type and payment status.
         cur.execute(
             """
-            SELECT c.case_id, c.title, c.description, c.filed_date, cl.company_name,
-                   t.type_name, i.status AS payment_status
-            FROM `CASE` c
-            JOIN CLIENT cl ON cl.user_id = c.client_id
-            JOIN CASE_TYPE t ON t.type_id = c.type_id
-            JOIN INVOICE i ON i.invoice_id = c.invoice_id
-            WHERE c.status = 'Pending'
-            ORDER BY c.filed_date, c.case_id
+            SELECT cas.case_id, cas.title, cas.description, cas.filed_date, cli.company_name,
+                   ctype.type_name, inv.status AS payment_status
+            FROM `CASE` cas
+            JOIN CLIENT cli ON cli.user_id = cas.client_id
+            JOIN CASE_TYPE ctype ON ctype.type_id = cas.type_id
+            JOIN INVOICE inv ON inv.invoice_id = cas.invoice_id
+            WHERE cas.status = 'Pending'
+            ORDER BY cas.filed_date, cas.case_id
             """
         )
         pending = cur.fetchall()
         # Every General Attorney (the name comes from USER).
         cur.execute(
-            "SELECT g.user_id, u.name FROM GENERAL_ATTORNEY g "
-            "JOIN `USER` u ON u.user_id = g.user_id ORDER BY u.name"
+            "SELECT gatt.user_id, att_user.name FROM GENERAL_ATTORNEY gatt "
+            "JOIN `USER` att_user ON att_user.user_id = gatt.user_id ORDER BY att_user.name"
         )
         attorneys = cur.fetchall()
         # Approved leave that has not ended yet, shown next to each name.
@@ -196,9 +196,9 @@ def cases():
             a["leave"] = away.get(a["user_id"])
         # Ongoing cases with their current attorney, for reassignment.
         cur.execute(
-            "SELECT c.case_id, c.title, c.attorney_id, u.name AS attorney_name "
-            "FROM `CASE` c JOIN `USER` u ON u.user_id = c.attorney_id "
-            "WHERE c.status = 'Ongoing' ORDER BY c.case_id"
+            "SELECT cas.case_id, cas.title, cas.attorney_id, att_user.name AS attorney_name "
+            "FROM `CASE` cas JOIN `USER` att_user ON att_user.user_id = cas.attorney_id "
+            "WHERE cas.status = 'Ongoing' ORDER BY cas.case_id"
         )
         ongoing = cur.fetchall()
         away_today = on_leave_today(cur)
@@ -262,25 +262,25 @@ def feedback():
         # attorney column, so it is joined to CASE to find who handled the case.
         cur.execute(
             """
-            SELECT c.attorney_id, u.name AS attorney_name, AVG(f.rating) AS average, COUNT(*) AS total
-            FROM FEEDBACK f
-            JOIN `CASE` c ON c.case_id = f.case_id
-            JOIN `USER` u ON u.user_id = c.attorney_id
-            GROUP BY c.attorney_id, u.name
-            ORDER BY average DESC
+            SELECT cas.attorney_id, att_user.name AS attorney_name, AVG(fb.rating) AS average_rating, COUNT(*) AS rating_count
+            FROM FEEDBACK fb
+            JOIN `CASE` cas ON cas.case_id = fb.case_id
+            JOIN `USER` att_user ON att_user.user_id = cas.attorney_id
+            GROUP BY cas.attorney_id, att_user.name
+            ORDER BY average_rating DESC
             """
         )
         summary = cur.fetchall()
         # Every review with its case, client company and attorney, newest first.
         cur.execute(
             """
-            SELECT u.name AS attorney_name, c.title, cl.company_name,
-                   f.rating, f.`comment`, f.given_at
-            FROM FEEDBACK f
-            JOIN `CASE` c ON c.case_id = f.case_id
-            JOIN CLIENT cl ON cl.user_id = c.client_id
-            JOIN `USER` u ON u.user_id = c.attorney_id
-            ORDER BY f.given_at DESC
+            SELECT att_user.name AS attorney_name, cas.title, cli.company_name,
+                   fb.rating, fb.`comment`, fb.given_at
+            FROM FEEDBACK fb
+            JOIN `CASE` cas ON cas.case_id = fb.case_id
+            JOIN CLIENT cli ON cli.user_id = cas.client_id
+            JOIN `USER` att_user ON att_user.user_id = cas.attorney_id
+            ORDER BY fb.given_at DESC
             """
         )
         reviews = cur.fetchall()
@@ -300,29 +300,29 @@ def leave():
         cur = conn.cursor(dictionary=True)
         # Pending requests with the attorney's name, earliest start date first.
         cur.execute(
-            "SELECT l.leave_id, l.start_date, l.end_date, l.attorney_id, u.name AS attorney_name "
-            "FROM LEAVE_REQUEST l JOIN `USER` u ON u.user_id = l.attorney_id "
-            "WHERE l.status = 'Pending' ORDER BY l.start_date, l.leave_id"
+            "SELECT lreq.leave_id, lreq.start_date, lreq.end_date, lreq.attorney_id, att_user.name AS attorney_name "
+            "FROM LEAVE_REQUEST lreq JOIN `USER` att_user ON att_user.user_id = lreq.attorney_id "
+            "WHERE lreq.status = 'Pending' ORDER BY lreq.start_date, lreq.leave_id"
         )
         pending = cur.fetchall()
         # The reasons belonging to those Pending requests.
         cur.execute(
-            "SELECT r.leave_id, r.reason FROM LEAVE_REASONS r "
-            "JOIN LEAVE_REQUEST l ON l.leave_id = r.leave_id WHERE l.status = 'Pending'"
+            "SELECT lrsn.leave_id, lrsn.reason FROM LEAVE_REASONS lrsn "
+            "JOIN LEAVE_REQUEST lreq ON lreq.leave_id = lrsn.leave_id WHERE lreq.status = 'Pending'"
         )
         rows = cur.fetchall()
         # Ongoing cases of the attorneys who have a Pending request.
         cur.execute(
-            "SELECT DISTINCT c.case_id, c.title, c.attorney_id FROM `CASE` c "
-            "JOIN LEAVE_REQUEST l ON l.attorney_id = c.attorney_id "
-            "WHERE c.status = 'Ongoing' AND l.status = 'Pending'"
+            "SELECT DISTINCT cas.case_id, cas.title, cas.attorney_id FROM `CASE` cas "
+            "JOIN LEAVE_REQUEST lreq ON lreq.attorney_id = cas.attorney_id "
+            "WHERE cas.status = 'Ongoing' AND lreq.status = 'Pending'"
         )
         cases = cur.fetchall()
         # Attorneys free to take over (no current or upcoming approved leave).
         cur.execute(
-            "SELECT g.user_id, u.name FROM GENERAL_ATTORNEY g JOIN `USER` u ON u.user_id = g.user_id "
-            "WHERE NOT EXISTS (SELECT 1 FROM LEAVE_REQUEST l WHERE l.attorney_id = g.user_id "
-            "AND l.status = 'Approved' AND l.end_date >= CURDATE()) ORDER BY u.name"
+            "SELECT gatt.user_id, att_user.name FROM GENERAL_ATTORNEY gatt JOIN `USER` att_user ON att_user.user_id = gatt.user_id "
+            "WHERE NOT EXISTS (SELECT 1 FROM LEAVE_REQUEST lreq WHERE lreq.attorney_id = gatt.user_id "
+            "AND lreq.status = 'Approved' AND lreq.end_date >= CURDATE()) ORDER BY att_user.name"
         )
         free = cur.fetchall()
         cur.close()
@@ -357,7 +357,8 @@ def decide_leave(leave_id):
             # Which attorney and dates? Lock the request, then the attorney, so no
             # booking can slip in while we check.
             cur.execute(
-                "SELECT attorney_id, start_date, end_date FROM LEAVE_REQUEST WHERE leave_id = %s FOR UPDATE",
+                "SELECT attorney_id, start_date, end_date FROM LEAVE_REQUEST "
+                "WHERE leave_id = %s AND status = 'Pending' FOR UPDATE",
                 (leave_id,),
             )
             request_row = cur.fetchone()
