@@ -141,7 +141,7 @@ A **transaction** is a group of statements that all succeed or all fail. **ACID:
 | Register client | USER, CLIENT |
 | Register case | INVOICE, CASE, CASE_DOCUMENT |
 | Submit document | INVOICE, DOC_REVIEW |
-| Client pays | PAYMENT, MAKES |
+| Client pays | PAYMENT |
 | Verify payment | PAYMENT, INVOICE |
 | Decline case | CASE, INVOICE |
 | Apply for leave | LEAVE_REQUEST, LEAVE_REASONS |
@@ -171,16 +171,16 @@ If `rowcount` is 0, someone else got there first. Checking and changing happen i
 
 ## 6. Schema and keys
 
-18 tables. PK = primary key, FK = foreign key.
+17 tables and 1 view. PK = primary key, FK = foreign key.
 
 | Table | PK | Other columns | FKs point to |
 |---|---|---|---|
-| USER | user_id | name, email (unique), role, password_hash | |
+| USER | user_id | name, email (unique), password_hash | |
 | ADMIN | user_id | office_extension | USER |
 | CLIENT | user_id | company_name, company_address, contact_phone | USER |
-| LAWYER | user_id | lawyer_type, monthly_salary | USER |
+| LAWYER | user_id | monthly_salary, registration_number (unique) | USER |
 | LAWYER_EXPERTISE | (user_id, field_of_expertise) | | LAWYER |
-| GENERAL_ATTORNEY | user_id | max_case_load | LAWYER |
+| GENERAL_ATTORNEY | user_id | desk_number (unique) | LAWYER |
 | MANAGING_PARTNER | user_id | appointed_date | LAWYER |
 | CASE_TYPE | type_id | type_name (unique), fee | |
 | INVOICE | invoice_id | amount, status, issued_date | |
@@ -189,8 +189,7 @@ If `rowcount` is 0, someone else got there first. Checking and changing happen i
 | CASE | case_id | title, description, status, decline_reason, filed_date, assigned_date | client_id, attorney_id, partner_id, type_id, invoice_id |
 | CASE_DOCUMENT | document_id | document_name, document_data | case_id: CASE |
 | FEEDBACK | feedback_id | rating, comment, given_at | case_id: CASE |
-| PAYMENT | payment_id | amount, paid_at, method, verified_at | invoice_id: INVOICE, admin_id: ADMIN |
-| MAKES | (client_id, payment_id) | | CLIENT, PAYMENT |
+| PAYMENT | payment_id | amount, paid_at, method, verified_at | invoice_id: INVOICE, admin_id: ADMIN, client_id: CLIENT |
 | LEAVE_REQUEST | leave_id | start_date, end_date, status, rejection_reason | attorney_id: GENERAL_ATTORNEY, partner_id: MANAGING_PARTNER |
 | LEAVE_REASONS | (leave_id, reason) | | LEAVE_REQUEST |
 
@@ -198,7 +197,7 @@ If `rowcount` is 0, someone else got there first. Checking and changing happen i
 - **Primary key:** identifies a row; unique and never NULL.
 - **Foreign key:** must match a primary key in another table, or be NULL if allowed.
 - **Composite key:** a primary key of more than one column.
-- **Candidate key:** any column set that could be the key. `USER.email` is one.
+- **Candidate key:** any column set that could be the key. `USER.email` and `LAWYER.registration_number` are examples.
 - **AUTO_INCREMENT:** MySQL picks the next number.
 
 ---
@@ -210,7 +209,7 @@ If `rowcount` is 0, someone else got there first. Checking and changing happen i
 | NOT NULL | every USER column |
 | UNIQUE | email, type_name, one invoice per case |
 | DEFAULT | `status ... DEFAULT 'Pending'` |
-| ENUM | `role ENUM('admin','client','lawyer')` |
+| ENUM | `status ENUM('Due','Paid','Cancelled','Refunded')` |
 | CHECK | `rating BETWEEN 1 AND 5`, `fee > 0`, `end_time > start_time` |
 | FOREIGN KEY | `fk_case_client` |
 
@@ -222,9 +221,25 @@ A CHECK can tie columns together. `chk_case_assignment` says a Pending case has 
 
 **Index:** speeds up searching. Primary, unique and foreign keys are indexed automatically. One extra index, `idx_consultation_lawyer_slot`, speeds the booking overlap check.
 
-**Rules the app must keep** (the schema cannot): a user's role matches their subtype table; an invoice belongs to a case or a review, not both; no overlapping bookings. The top of `schema.sql` lists them.
+**Rules the app must keep** (the schema cannot): each user is in exactly one subclass table, and each lawyer in exactly one of the two lawyer tables; an invoice belongs to a case or a review, not both; no overlapping bookings. The top of `schema.sql` lists them.
 
 ---
+
+### The USER_ROLE view (mapping option 8A)
+
+No table stores a user's type. The subclass table that holds the `user_id` says what the user is, and this view reads it from there. A view is a saved query: it stores no data, so it can never disagree with the tables.
+
+```sql
+CREATE VIEW USER_ROLE AS
+SELECT user_id, 'admin' AS role, NULL AS lawyer_type FROM ADMIN
+UNION ALL SELECT user_id, 'client', NULL FROM CLIENT
+UNION ALL SELECT user_id, 'lawyer', 'General Attorney' FROM GENERAL_ATTORNEY
+UNION ALL SELECT user_id, 'lawyer', 'Managing Partner' FROM MANAGING_PARTNER;
+```
+
+`UNION ALL` stacks the four results into one list. The app uses the view at login (`auth.login`), to check a logged-in account (`access.drop_removed_account`) and for the lawyer list (`admin.lawyers`).
+
+**Viva line:** "We used option 8A, so we do not store a type column. A view derives the type from the subclass tables."
 
 ## 8. EER to tables, and normalisation
 
@@ -234,7 +249,8 @@ A CHECK can tie columns together. `chk_case_assignment` says a Pending case has 
 | Multivalued attribute | its own table | LAWYER_EXPERTISE, LEAVE_REASONS |
 | 1:N relationship | FK on the N side | CASE.client_id |
 | 1:1 relationship | FK with UNIQUE | CASE.invoice_id |
-| M:N relationship | a junction table | MAKES |
+| 1:N relationship | a foreign key on the N side | PAYMENT.client_id (`makes`) |
+| M:N relationship | a junction table | none in this design |
 | Specialisation (disjoint, total) | a table per subclass sharing the PK | USER, LAWYER subtypes |
 
 **Disjoint:** a user is only one of admin, client, lawyer. **Total:** every user is one of them.
@@ -254,7 +270,7 @@ A CHECK can tie columns together. `chk_case_assignment` says a Pending case has 
 
 | Feature | Function | SQL to explain |
 |---|---|---|
-| Login | `auth.login` | LEFT JOIN LAWYER to get lawyer_type |
+| Login | `auth.login` | LEFT JOIN the USER_ROLE view to get the role |
 | 1 Case types | `admin.case_types` | LEFT JOIN, COUNT, GROUP BY |
 | 1 Delete type | `admin.delete_case_type` | DELETE with NOT EXISTS |
 | 2 Lawyers | `admin.lawyers` | four INSERTs, two LEFT JOINs |
@@ -393,21 +409,22 @@ WHERE NOT EXISTS (SELECT 1 FROM CONSULTATION k WHERE k.client_id = cl.user_id);
 |---|
 | McKernen Motors |
 
-### 7. Ongoing cases per general attorney, beside their limit
+### 7. Ongoing cases per general attorney, with registration number
 
 ```sql
-SELECT u.name, g.max_case_load, COUNT(c.case_id) AS ongoing
+SELECT u.name, l.registration_number, COUNT(c.case_id) AS ongoing
 FROM GENERAL_ATTORNEY g
+JOIN LAWYER l ON l.user_id = g.user_id
 JOIN `USER` u ON u.user_id = g.user_id
 LEFT JOIN `CASE` c ON c.attorney_id = g.user_id AND c.status = 'Ongoing'
-GROUP BY g.user_id, u.name, g.max_case_load
+GROUP BY g.user_id, u.name, l.registration_number
 ORDER BY u.name;
 ```
 
-| name | max_case_load | ongoing |
+| name | registration_number | ongoing |
 |---|---|---|
-| Mike Ross | 5 | 1 |
-| Rachel Zane | 5 | 1 |
+| Mike Ross | REG-1001 | 1 |
+| Rachel Zane | REG-1002 | 1 |
 
 ---
 
@@ -428,7 +445,7 @@ EXPLAIN SELECT * FROM CONSULTATION WHERE lawyer_id = 4;   -- which index is used
 
 Good demo habit: press a button in the app, then refresh the table and point at the new row.
 
-`sql/schema.sql` **drops and recreates** the database. `sql/seed.sql` loads demo rows. `sql/upgrade.sql` changes an existing database and keeps the data.
+`sql/schema.sql` **drops and recreates** the database. `sql/seed.sql` loads demo rows. After any schema change, run both again, in that order.
 
 ---
 
@@ -477,7 +494,7 @@ Good demo habit: press a button in the app, then refresh the table and point at 
 | Can't connect to MySQL server | MySQL not started in XAMPP |
 | Access denied for user | wrong DB_USER or DB_PASSWORD |
 | Unknown database | `schema.sql` not run |
-| Unknown column max_case_load | run `upgrade.sql` |
+| Unknown column (database is older than the code) | run `schema.sql`, then `seed.sql` |
 | Packet bigger than max_allowed_packet | set `max_allowed_packet=64M` in `my.ini` |
 | Duplicate entry | a UNIQUE or primary key already has that value |
 | Cannot delete or update a parent row | a foreign key still refers to it |
@@ -535,9 +552,9 @@ The project uses **pessimistic, row-level locking**.
 | `UNIQUE` | Rejects duplicates as a last defence | one payment per invoice, one feedback per case |
 
 - **Shared lock:** others may also read-lock. **Exclusive lock:** no one else may lock or change the row.
-- **Two-phase locking (2PL):** a growing phase takes locks, a shrinking phase releases them. InnoDB holds them to commit (strict 2PL).
+- **Two-phase locking (2PL):** a growing phase takes locks, a shrinking phase releases them. InnoDB holds both shared and exclusive locks until commit (rigorous 2PL).
 - **MVCC:** ordinary `SELECT`s read a snapshot and take no locks.
-- **Deadlock:** two transactions each wait for the other. InnoDB detects it and rolls one back. This app does not retry, so that user would see the error page and must try again.
+- **Deadlock:** two transactions each wait for the other. InnoDB detects it and rolls one back. This app does not retry. It avoids the one clash it had (verifying a payment while declining its case) by always locking the invoice before the payment. A consistent lock order is the usual way to prevent deadlock.
 - **Serializable schedule:** its result equals running the transactions one after another.
 
 ### A schedule to explain

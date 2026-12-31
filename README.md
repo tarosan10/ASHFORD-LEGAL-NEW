@@ -32,7 +32,7 @@ python -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
-mysql -u root -p < sql/schema.sql    # creates the ashford_legal database (18 tables)
+mysql -u root -p < sql/schema.sql    # creates the ashford_legal database (17 tables)
 mysql -u root -p < sql/seed.sql      # demo data; prints nothing when all checks pass
 python gen_hashes.py --check         # confirms the demo password hashes are valid
 
@@ -68,7 +68,7 @@ This assumes XAMPP's default root account with no password. Running `schema.sql`
 | Email | Role |
 |-------|------|
 | donna.paulsen@ashfordlegal.test | Admin |
-| walter.gillis@gillisindustries.test | Client (Gillis Holdings) |
+| walter.gillis@gillisindustries.test | Client (Gillis Industries) |
 | charles.forstman@forstmancapital.test | Client (Forstman Capital) |
 | daniel@mckernenmotors.test | Client (McKernen Motors) |
 | mike.ross@ashfordlegal.test | General Attorney |
@@ -142,8 +142,8 @@ VIVA.md                        SQL notes
 
 - `USER.password_hash` exists in the real database for login but is intentionally left out of the
   EER and schema diagrams (faculty said it is not needed there).
-- `PAYMENT.admin_id` is NULL-able and `PAYMENT.verified_at` was added: the client pays inside the app (simulated, no card data), which saves the
+- `PAYMENT.admin_id` and `PAYMENT.verified_at` are NULL-able: the client pays inside the app (simulated, no card data), which saves the
   payment as unverified (`admin_id` and `verified_at` NULL) while the invoice stays Due. An Admin then
-  verifies it (both columns set, invoice Paid in the same transaction) or rejects it (the payment and its
-  MAKES rows are deleted so the client can pay again). A CHECK keeps the two columns NULL together or set
+  verifies it (both columns set, invoice Paid in the same transaction) or rejects it (the payment is
+  deleted so the client can pay again). A CHECK keeps the two columns NULL together or set
   together. The diagrams in `docs/design/` show these columns.

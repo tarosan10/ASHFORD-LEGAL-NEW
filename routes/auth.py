@@ -47,18 +47,19 @@ def login():
     conn = get_connection()
     try:
         cur = conn.cursor(dictionary=True)
-        # Find the account with this (UNIQUE) email; LEFT JOIN LAWYER adds lawyer_type
-        # for lawyers and NULL for admins and clients.
+        # Find the account with this (UNIQUE) email. The USER_ROLE view says which
+        # subclass table holds the user; no row there gives NULL role.
         cur.execute(
             """
-            SELECT u.user_id, u.name, u.role, u.password_hash, l.lawyer_type
+            SELECT u.user_id, u.name, u.password_hash, r.role, r.lawyer_type
             FROM `USER` u
-            LEFT JOIN LAWYER l ON l.user_id = u.user_id
+            LEFT JOIN USER_ROLE r ON r.user_id = u.user_id
             WHERE u.email = %s
             """,
             (email,),
         )
-        user = cur.fetchone()
+        rows = cur.fetchall()
+        user = rows[0] if rows else None
         cur.close()
     finally:
         conn.close()
@@ -69,9 +70,9 @@ def login():
         flash(_BAD_LOGIN, "error")
         return render_template("login.html", email=email)
 
-    lawyer_type = user["lawyer_type"] if user["role"] == "lawyer" else None
-    if home_endpoint_for(user["role"], lawyer_type) is None:
-        # e.g. a user with role 'lawyer' but no LAWYER row: refuse rather than guess
+    lawyer_type = user["lawyer_type"]
+    if len(rows) > 1 or home_endpoint_for(user["role"], lawyer_type) is None:
+        # In no subclass table, or in two (they must be disjoint): refuse rather than guess
         flash("This account is not set up correctly. Please contact the administrator.", "error")
         return render_template("login.html", email=email)
 

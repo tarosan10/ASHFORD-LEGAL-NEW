@@ -22,7 +22,7 @@ class AccessTests(AppTestCase):
     def test_removed_lawyer_is_logged_out(self):
         admin = self.login(ADMIN)
         self.post(admin, "/admin/lawyers", {"name": "Z", "email": "z@z.test", "password": DEMO_PASSWORD,
-                  "lawyer_type": "Managing Partner", "salary": "1", "expertise": "resume, résumé"})
+                  "lawyer_type": "Managing Partner", "registration_number": "Z-1", "salary": "1", "expertise": "resume, résumé"})
         lawyer = self.login("z@z.test")
         uid = self.uid("z@z.test")
         self.assertEqual(self.q("SELECT COUNT(*) FROM LAWYER_EXPERTISE WHERE user_id = ?", (uid,))[0][0], 1)

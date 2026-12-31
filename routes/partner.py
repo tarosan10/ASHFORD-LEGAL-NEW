@@ -149,6 +149,7 @@ def decline(case_id):
         )
         # An unpaid invoice is cancelled; a paid one is marked for refund.
         settled = "Refunded" if invoice[1] == "Paid" else "Cancelled"
+        # Cancel or mark for refund the invoice of this case.
         cur.execute("UPDATE INVOICE SET status = %s WHERE invoice_id = %s", (settled, invoice[0]))
         conn.commit()
     finally:

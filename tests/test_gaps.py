@@ -6,6 +6,10 @@ from tests.support import ADMIN, DEMO_PASSWORD, HARVEY, MIKE, CHARLES, RACHEL, W
 
 
 class GapTests(AppTestCase):
+    def setUp(self):
+        super().setUp()
+        self.run_sql("DELETE FROM CONSULTATION")  # these tests pick their own slots
+
     def book(self, client, slot, lawyer):
         return self.post(client, "/consultations/book", {"lawyer_id": self.uid(lawyer),
                          "consult_date": slot[0].isoformat(), "start_time": slot[1][:5]}, follow_redirects=True)

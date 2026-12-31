@@ -19,7 +19,7 @@
           <td>#{{ p.invoice_id }}</td>
           <td>{{ p.kind }}</td>
           <td>{{ p.item }}</td>
-          <td>{% for c in p.payers %}{{ c.client_name }} <span class="muted">({{ c.company_name }})</span>{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+          <td>{{ p.client_name }} <span class="muted">({{ p.company_name }})</span></td>
           <td>{{ p.method }}</td>
           <td>{{ p.paid_at }}</td>
           <td>${{ "%.2f"|format(p.amount) }}</td>

@@ -6,17 +6,17 @@ only picks a payment method. Then:
 
   1. Client pays (POST /payments/pay/<invoice_id>), in ONE transaction:
        INSERT PAYMENT (amount copied from the invoice, paid_at = NOW(), method,
-       invoice_id, admin_id NULL, verified_at NULL), then INSERT MAKES for the client.
+       invoice_id, admin_id NULL, verified_at NULL, client_id = the logged-in client).
      The invoice stays Due: the payment is "awaiting verification".
   2. Admin verifies (POST /payments/admin/<payment_id>/verify), in ONE transaction:
        lock the payment, UPDATE PAYMENT SET admin_id, verified_at (only while
        admin_id IS NULL), then UPDATE INVOICE SET status = 'Paid' (only while Due).
      If either UPDATE changes 0 rows, everything is rolled back.
-  3. Or the Admin rejects it (POST /payments/admin/<payment_id>/reject): the MAKES rows
-     and then the PAYMENT are deleted in one transaction, so the client can pay again.
+  3. Or the Admin rejects it (POST /payments/admin/<payment_id>/reject): the PAYMENT
+     is deleted, so the client can pay again.
   4. Fallback: the Admin can still record an OFFLINE payment
        (/payments/admin/<invoice_id>/record). It inserts an already verified payment
-       (admin_id and verified_at set), any number of paying clients, and marks the
+       (admin_id and verified_at set), for the invoice's client, and marks the
        invoice Paid, all in one transaction.
 
 PAYMENT.admin_id is NULL-able: it
@@ -78,7 +78,7 @@ def client_due():
 @bp.route("/pay/<int:invoice_id>", methods=["POST"])
 @client_required
 def pay(invoice_id):
-    """Simulated payment: save an unverified PAYMENT and the client's MAKES row, in one transaction."""
+    """Simulated payment: save an unverified PAYMENT for this client, in one transaction."""
     method = request.form.get("method", "").strip()
     if method not in CLIENT_METHODS:
         flash("Choose a payment method.", "error")
@@ -122,18 +122,12 @@ def pay(invoice_id):
         # Step 3: save the payment as UNVERIFIED. The amount is copied from the invoice
         # (never from the form); admin_id and verified_at stay NULL until an Admin verifies.
         cur.execute(
-            "INSERT INTO PAYMENT (amount, paid_at, method, invoice_id, admin_id, verified_at) "
-            "VALUES (%s, NOW(), %s, %s, NULL, NULL)",
-            (invoice["amount"], method, invoice_id),
-        )
-        payment_id = cur.lastrowid
-        # Step 4: record who paid: the logged-in client (M:N table MAKES).
-        cur.execute(
-            "INSERT INTO MAKES (client_id, payment_id) VALUES (%s, %s)",
-            (session["user_id"], payment_id),
+            "INSERT INTO PAYMENT (amount, paid_at, method, invoice_id, admin_id, verified_at, client_id) "
+            "VALUES (%s, NOW(), %s, %s, NULL, NULL, %s)",
+            (invoice["amount"], method, invoice_id, session["user_id"]),
         )
         cur.close()
-        conn.commit()  # payment + MAKES row: both or neither; the invoice stays Due
+        conn.commit()  # the invoice stays Due until an Admin verifies
     except Exception:
         conn.rollback()
         raise
@@ -157,8 +151,10 @@ def admin_list():
         cur.execute(
             """
             SELECT p.payment_id, p.amount, p.method, p.paid_at,
-                   i.invoice_id, x.kind, x.item
+                   i.invoice_id, x.kind, x.item, u.name AS client_name, c.company_name
             FROM PAYMENT p
+            JOIN CLIENT c ON c.user_id = p.client_id
+            JOIN `USER` u ON u.user_id = p.client_id
             JOIN INVOICE i ON i.invoice_id = p.invoice_id
             JOIN (SELECT invoice_id, 'Case' AS kind, title AS item FROM `CASE`
                   UNION ALL
@@ -169,20 +165,6 @@ def admin_list():
             """
         )
         awaiting = cur.fetchall()
-        # Who made each unverified payment (MAKES -> CLIENT -> USER, plus the company).
-        cur.execute(
-            """
-            SELECT m.payment_id, u.name AS client_name, c.company_name
-            FROM MAKES m
-            JOIN CLIENT c ON c.user_id = m.client_id
-            JOIN `USER` u ON u.user_id = m.client_id
-            WHERE m.payment_id IN (SELECT payment_id FROM PAYMENT WHERE admin_id IS NULL)
-            ORDER BY u.name
-            """
-        )
-        payers = {}
-        for row in cur.fetchall():
-            payers.setdefault(row["payment_id"], []).append(row)
         # Due invoices with NO payment at all (the client has not paid in the app), with the
         # client each one belongs to. These can still be recorded offline by the Admin.
         cur.execute(
@@ -205,8 +187,6 @@ def admin_list():
         cur.close()
     finally:
         conn.close()
-    for payment in awaiting:
-        payment["payers"] = payers.get(payment["payment_id"], [])
     return render_template("payments/admin_list.html", awaiting=awaiting, invoices=unpaid)
 
 
@@ -217,6 +197,15 @@ def admin_verify(payment_id):
     conn = get_connection()
     try:
         cur = conn.cursor(dictionary=True)
+        # Lock order is always invoice first, then payment (the same order as declining
+        # a case), so the two actions wait for each other instead of deadlocking.
+        # Which invoice does this payment belong to? (plain read, no lock)
+        cur.execute("SELECT invoice_id FROM PAYMENT WHERE payment_id = %s", (payment_id,))
+        link = cur.fetchone()
+        if link:
+            # Lock that invoice before touching the payment row.
+            cur.execute("SELECT invoice_id FROM INVOICE WHERE invoice_id = %s FOR UPDATE", (link["invoice_id"],))
+            cur.fetchone()
         # Step 1: lock the payment row and require that nobody verified or rejected it yet.
         cur.execute(
             "SELECT payment_id, invoice_id, admin_id FROM PAYMENT WHERE payment_id = %s FOR UPDATE",
@@ -268,10 +257,19 @@ def admin_verify(payment_id):
 @bp.route("/admin/<int:payment_id>/reject", methods=["POST"])
 @admin_required
 def admin_reject(payment_id):
-    """Reject an unverified payment: delete its MAKES rows and the payment, so the client can pay again."""
+    """Reject an unverified payment: delete it, so the client can pay again."""
     conn = get_connection()
     try:
         cur = conn.cursor(dictionary=True)
+        # Lock order is always invoice first, then payment (the same order as declining
+        # a case), so the two actions wait for each other instead of deadlocking.
+        # Which invoice does this payment belong to? (plain read, no lock)
+        cur.execute("SELECT invoice_id FROM PAYMENT WHERE payment_id = %s", (payment_id,))
+        link = cur.fetchone()
+        if link:
+            # Lock that invoice before touching the payment row.
+            cur.execute("SELECT invoice_id FROM INVOICE WHERE invoice_id = %s FOR UPDATE", (link["invoice_id"],))
+            cur.fetchone()
         # Step 1: lock the payment row and require that it is still unverified.
         cur.execute(
             "SELECT payment_id, invoice_id, admin_id FROM PAYMENT WHERE payment_id = %s FOR UPDATE",
@@ -289,19 +287,17 @@ def admin_reject(payment_id):
         cur.close()
 
         cur = conn.cursor()
-        # Step 2: delete the child rows first (MAKES references PAYMENT).
-        cur.execute("DELETE FROM MAKES WHERE payment_id = %s", (payment_id,))
-        # Step 3: delete the payment itself, only while it is still unverified.
+        # Step 2: delete the payment, only while it is still unverified.
         cur.execute(
             "DELETE FROM PAYMENT WHERE payment_id = %s AND admin_id IS NULL",
             (payment_id,),
         )
         if cur.rowcount != 1:
-            conn.rollback()  # also restores the MAKES rows
+            conn.rollback()
             flash("The payment changed while you were working. Nothing was saved.", "error")
             return redirect(url_for("payments.admin_list"))
         cur.close()
-        conn.commit()  # MAKES rows + payment removed: both or neither
+        conn.commit()
     except Exception:
         conn.rollback()
         raise
@@ -314,38 +310,30 @@ def admin_reject(payment_id):
 
 # ---------------------------------------------- admin fallback: offline payment
 def _form_data(conn, invoice_id):
-    """Load the invoice (with what it is for and any payment) and every client, for the record form."""
+    """Load the invoice with what it is for, its client and any payment, for the record form."""
     cur = conn.cursor(dictionary=True)
     # One invoice with its kind, item and owning client (derived table of cases + doc
     # reviews). LEFT JOIN PAYMENT tells us whether a payment already exists for it.
     cur.execute(
         """
         SELECT i.invoice_id, i.amount, i.status, i.issued_date, x.kind, x.item, x.client_id,
-               p.payment_id
+               p.payment_id, u.name AS client_name, c.company_name
         FROM INVOICE i
         JOIN (SELECT invoice_id, 'Case' AS kind, title AS item, client_id FROM `CASE`
               UNION ALL
               SELECT invoice_id, 'Doc review', title, client_id FROM DOC_REVIEW) x
           ON x.invoice_id = i.invoice_id
+        JOIN CLIENT c ON c.user_id = x.client_id
+        JOIN `USER` u ON u.user_id = x.client_id
         LEFT JOIN PAYMENT p ON p.invoice_id = i.invoice_id
         WHERE i.invoice_id = %s
         """,
         (invoice_id,),
     )
     invoice = cur.fetchone()
-    # Every client, so the Admin can tick the one or more people who paid.
-    cur.execute(
-        """
-        SELECT c.user_id, u.name, c.company_name
-        FROM CLIENT c
-        JOIN `USER` u ON u.user_id = c.user_id
-        ORDER BY c.company_name, u.name
-        """
-    )
-    clients = cur.fetchall()
     cur.close()
     conn.commit()  # ends the read-only transaction before any write
-    return invoice, clients
+    return invoice
 
 
 @bp.route("/admin/<int:invoice_id>/record", methods=["GET", "POST"])
@@ -354,7 +342,7 @@ def admin_record(invoice_id):
     """Fallback: record an offline payment, already verified (GET shows the form, POST saves)."""
     conn = get_connection()
     try:
-        invoice, clients = _form_data(conn, invoice_id)
+        invoice = _form_data(conn, invoice_id)
         if invoice is None:
             abort(404)
         if invoice["status"] != "Due":
@@ -367,30 +355,20 @@ def admin_record(invoice_id):
 
         if request.method == "GET":
             return render_template(
-                "payments/admin_record.html", invoice=invoice, clients=clients,
-                methods=METHODS, method="", selected={invoice["client_id"]},
+                "payments/admin_record.html", invoice=invoice,
+                methods=METHODS, method="",
             )
 
         method = request.form.get("method", "").strip()
-        valid_ids = {c["user_id"] for c in clients}
-        selected = set()
         errors = []
-        for raw in request.form.getlist("client_ids"):
-            if raw.isdigit() and int(raw) in valid_ids:
-                selected.add(int(raw))
-            else:
-                errors.append("One of the selected clients does not exist.")
-                break
         if method not in METHODS:
             errors.append("Choose a payment method.")
-        if not selected and not errors:
-            errors.append("Tick at least one paying client.")
         if errors:
             for message in errors:
                 flash(message, "error")
             return render_template(
-                "payments/admin_record.html", invoice=invoice, clients=clients,
-                methods=METHODS, method=method, selected=selected,
+                "payments/admin_record.html", invoice=invoice,
+                methods=METHODS, method=method,
             ), 400
 
         try:
@@ -419,29 +397,21 @@ def admin_record(invoice_id):
             # Step 2: insert the payment ALREADY VERIFIED: amount copied from the invoice
             # (never from the form), admin_id = the logged-in Admin, verified_at = now.
             cur.execute(
-                "INSERT INTO PAYMENT (amount, paid_at, method, invoice_id, admin_id, verified_at) "
-                "VALUES (%s, NOW(), %s, %s, %s, NOW())",
-                (locked["amount"], method, invoice_id, session["user_id"]),
+                "INSERT INTO PAYMENT (amount, paid_at, method, invoice_id, admin_id, verified_at, client_id) "
+                "VALUES (%s, NOW(), %s, %s, %s, NOW(), %s)",
+                (locked["amount"], method, invoice_id, session["user_id"], invoice["client_id"]),
             )
-            payment_id = cur.lastrowid
-            # Step 3: one MAKES row per paying client (M:N, joint payments allowed).
-            for client_id in sorted(selected):
-                # Insert this paying client's MAKES row (client_id + payment_id).
-                cur.execute(
-                    "INSERT INTO MAKES (client_id, payment_id) VALUES (%s, %s)",
-                    (client_id, payment_id),
-                )
-            # Step 4: mark the invoice Paid, but only if it is still Due.
+            # Step 3: mark the invoice Paid, but only if it is still Due.
             cur.execute(
                 "UPDATE INVOICE SET status = 'Paid' WHERE invoice_id = %s AND status = 'Due'",
                 (invoice_id,),
             )
             if cur.rowcount != 1:
-                conn.rollback()  # undo the payment and MAKES rows too
+                conn.rollback()  # undo the payment too
                 flash("The invoice changed while you were working. Nothing was saved.", "error")
                 return redirect(url_for("payments.admin_list"))
             cur.close()
-            conn.commit()  # payment, MAKES rows and Paid status: all or nothing
+            conn.commit()  # payment and Paid status: all or nothing
         except Exception:
             conn.rollback()
             raise

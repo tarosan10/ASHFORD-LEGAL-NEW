@@ -26,6 +26,11 @@ class ClientRegistrationTests(AppTestCase):
 
 
 class ConsultationTests(AppTestCase):
+
+    def setUp(self):
+        super().setUp()
+        self.run_sql("DELETE FROM CONSULTATION")  # these tests pick their own slots
+
     def book(self, client, slot, lawyer=MIKE):
         day, start, _ = slot
         return self.post(client, "/consultations/book", {

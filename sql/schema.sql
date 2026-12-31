@@ -1,5 +1,5 @@
 -- =====================================================================
--- Ashford Legal Management System: FULL schema (18 tables)
+-- Ashford Legal Management System: FULL schema (17 tables, 1 view)
 -- CSE370 Database Systems Lab, Fall 2026
 --
 -- Target: MySQL 8.0.16 or newer (CHECK constraints are enforced from
@@ -39,13 +39,14 @@
 -- that error (for example deleting a CASE_TYPE that has cases).
 --
 -- Rules the database cannot express and the application must keep:
---   * USER.role matches the one subtype table the user is in.
---   * LAWYER.lawyer_type matches GENERAL_ATTORNEY / MANAGING_PARTNER.
+--   * Every user is in exactly one of ADMIN, CLIENT, LAWYER (total, disjoint).
+--   * Every lawyer is in exactly one of GENERAL_ATTORNEY, MANAGING_PARTNER.
 --   * An invoice belongs to a CASE or to a DOC_REVIEW, never both.
---   * A payment is verified exactly when its invoice is Paid: the
+--   * A payment is verified exactly when its invoice is Paid (later Refunded
+--     if a paid case is declined): the
 --     payment's admin_id/verified_at and the invoice's Paid status are
---     set together in one transaction (Feature 12). A payment and its
---     MAKES rows are also written together in one transaction.
+--     set together in one transaction (Feature 12). A payment's
+--     client is always the client of the case or review being billed.
 --   * A DOC_REVIEW leaves Pending only when its invoice is Paid.
 --   * Overlapping CONSULTATIONs for a lawyer are rejected (Feature 11),
 --     checked and inserted in one transaction.
@@ -68,7 +69,6 @@ CREATE TABLE `USER` (
     user_id       INT AUTO_INCREMENT PRIMARY KEY,
     name          VARCHAR(100) NOT NULL,
     email         VARCHAR(255) NOT NULL,
-    role          ENUM('admin', 'client', 'lawyer') NOT NULL,
     password_hash VARCHAR(255) NOT NULL,   -- werkzeug hash, never plain text
     CONSTRAINT uq_user_email UNIQUE (email)
 ) ENGINE = InnoDB;
@@ -89,12 +89,12 @@ CREATE TABLE CLIENT (
     CONSTRAINT fk_client_user FOREIGN KEY (user_id) REFERENCES `USER` (user_id)
 ) ENGINE = InnoDB;
 
--- LAWYER: subtype of USER. lawyer_type must always match the subtype
--- table the lawyer is in (GENERAL_ATTORNEY or MANAGING_PARTNER only).
+-- LAWYER: subtype of USER. Each lawyer is also in exactly one of
+-- GENERAL_ATTORNEY or MANAGING_PARTNER.
 CREATE TABLE LAWYER (
     user_id        INT PRIMARY KEY,
-    lawyer_type    ENUM('General Attorney', 'Managing Partner') NOT NULL,
     monthly_salary DECIMAL(10, 2) NOT NULL,
+    registration_number VARCHAR(20) NOT NULL UNIQUE,  -- inherited by both subtypes
     CONSTRAINT chk_lawyer_salary CHECK (monthly_salary > 0),
     CONSTRAINT fk_lawyer_user FOREIGN KEY (user_id) REFERENCES `USER` (user_id)
 ) ENGINE = InnoDB;
@@ -110,8 +110,7 @@ CREATE TABLE LAWYER_EXPERTISE (
 -- GENERAL_ATTORNEY: subtype of LAWYER (handles cases, doc reviews, applies for leave).
 CREATE TABLE GENERAL_ATTORNEY (
     user_id INT PRIMARY KEY,
-    max_case_load INT NOT NULL,        -- most ongoing cases they should handle at once
-    CONSTRAINT chk_ga_case_load CHECK (max_case_load > 0),
+    desk_number VARCHAR(10) NOT NULL UNIQUE,
     CONSTRAINT fk_ga_lawyer FOREIGN KEY (user_id) REFERENCES LAWYER (user_id)
 ) ENGINE = InnoDB;
 
@@ -121,6 +120,14 @@ CREATE TABLE MANAGING_PARTNER (
     appointed_date DATE NOT NULL,      -- when they became Managing Partner
     CONSTRAINT fk_mp_lawyer FOREIGN KEY (user_id) REFERENCES LAWYER (user_id)
 ) ENGINE = InnoDB;
+
+-- USER_ROLE: a view (stores no data). A user's type comes from the subclass
+-- table that holds the user_id, so no type column is stored (mapping option 8A).
+CREATE VIEW USER_ROLE AS
+SELECT user_id, 'admin' AS role, NULL AS lawyer_type FROM ADMIN
+UNION ALL SELECT user_id, 'client', NULL FROM CLIENT
+UNION ALL SELECT user_id, 'lawyer', 'General Attorney' FROM GENERAL_ATTORNEY
+UNION ALL SELECT user_id, 'lawyer', 'Managing Partner' FROM MANAGING_PARTNER;
 
 
 -- ---------------------------------------------------------------------
@@ -222,7 +229,6 @@ CREATE TABLE `CASE` (
     CONSTRAINT fk_case_invoice  FOREIGN KEY (invoice_id)  REFERENCES INVOICE (invoice_id)
 ) ENGINE = InnoDB;
 
--- FEEDBACK: the client's rating of a finished case; at most one per case (UNIQUE).
 -- PDFs attached to a case when it is registered (0 or more per case)
 CREATE TABLE CASE_DOCUMENT (
     document_id   INT AUTO_INCREMENT PRIMARY KEY,
@@ -232,6 +238,7 @@ CREATE TABLE CASE_DOCUMENT (
     CONSTRAINT fk_casedoc_case FOREIGN KEY (case_id) REFERENCES `CASE` (case_id)
 ) ENGINE = InnoDB;
 
+-- FEEDBACK: the client's rating of a finished case; at most one per case (UNIQUE).
 CREATE TABLE FEEDBACK (
     feedback_id INT AUTO_INCREMENT PRIMARY KEY,
     rating      TINYINT NOT NULL,
@@ -257,22 +264,15 @@ CREATE TABLE PAYMENT (
     invoice_id  INT NOT NULL,
     admin_id    INT NULL,        -- the verifying Admin; NULL until verified
     verified_at DATETIME NULL,   -- when it was verified; NULL until verified
+    client_id   INT NOT NULL,    -- the one client who paid
     CONSTRAINT uq_payment_invoice UNIQUE (invoice_id),
     CONSTRAINT chk_payment_amount CHECK (amount > 0),
     CONSTRAINT chk_payment_verification CHECK (
         (admin_id IS NULL AND verified_at IS NULL)
      OR (admin_id IS NOT NULL AND verified_at IS NOT NULL)),
     CONSTRAINT fk_payment_invoice FOREIGN KEY (invoice_id) REFERENCES INVOICE (invoice_id),
-    CONSTRAINT fk_payment_admin   FOREIGN KEY (admin_id)   REFERENCES ADMIN (user_id)
-) ENGINE = InnoDB;
-
--- MAKES: which clients paid a payment (M:N, allows joint payments).
-CREATE TABLE MAKES (
-    client_id  INT NOT NULL,
-    payment_id INT NOT NULL,
-    PRIMARY KEY (client_id, payment_id),
-    CONSTRAINT fk_makes_client  FOREIGN KEY (client_id)  REFERENCES CLIENT (user_id),
-    CONSTRAINT fk_makes_payment FOREIGN KEY (payment_id) REFERENCES PAYMENT (payment_id)
+    CONSTRAINT fk_payment_admin   FOREIGN KEY (admin_id)   REFERENCES ADMIN (user_id),
+    CONSTRAINT fk_payment_client  FOREIGN KEY (client_id)  REFERENCES CLIENT (user_id)
 ) ENGINE = InnoDB;
 
 

@@ -30,10 +30,17 @@ class AdminTests(AppTestCase):
     def add(self, client, lawyer_type="General Attorney"):
         return self.post(client, "/admin/lawyers", {
             "name": "New Lawyer", "email": "new@ashfordlegal.test", "password": DEMO_PASSWORD,
-            "lawyer_type": lawyer_type, "salary": "1000", "expertise": "Tax, tax, Trade"})
+            "lawyer_type": lawyer_type, "registration_number": "T-1", "desk_number": "D-1", "salary": "1000", "expertise": "Tax, tax, Trade"})
 
     def rows(self, table, user_id):
         return self.q(f"SELECT COUNT(*) FROM {table} WHERE user_id = ?", (user_id,))[0][0]
+
+    def test_account_in_two_subclass_tables_cannot_log_in(self):
+        uid = self.uid("mike.ross@ashfordlegal.test")
+        self.run_sql("INSERT INTO MANAGING_PARTNER (user_id, appointed_date) VALUES (?, '2026-01-01')", (uid,))
+        client = self.app.test_client()
+        page = self.html(self.post(client, "/login", {"email": "mike.ross@ashfordlegal.test", "password": DEMO_PASSWORD}))
+        self.assertIn("not set up correctly", page)
 
     def test_add_login_and_remove_lawyer(self):
         admin = self.login(ADMIN)
@@ -68,19 +75,30 @@ class AdminTests(AppTestCase):
 class SubtypeAttributeTests(AppTestCase):
     def add(self, email, **extra):
         data = {"name": "New Lawyer", "email": email, "password": "Temp1234!",
-                "lawyer_type": "General Attorney", "salary": "5000", "expertise": "Tax", **extra}
+                "lawyer_type": "General Attorney", "registration_number": email.split("@")[0], "desk_number": email.split("@")[0][:10], "salary": "5000", "expertise": "Tax", **extra}
         return self.post(self.login(ADMIN), "/admin/lawyers", data)
 
     def stored(self, table, column, email):
         return self.q(f"SELECT t.{column} FROM {table} t JOIN `USER` u ON u.user_id = t.user_id WHERE u.email = ?", (email,))
 
-    def test_chosen_case_load_is_saved(self):
-        self.add("load@x.test", max_case_load="8")
-        self.assertEqual(self.stored("GENERAL_ATTORNEY", "max_case_load", "load@x.test")[0][0], 8)
+    def test_both_lawyer_types_store_a_registration_number(self):
+        self.add("ga@x.test", registration_number="reg-77")
+        self.add("mp@x.test", registration_number="REG-78", lawyer_type="Managing Partner")
+        self.assertEqual(self.stored("LAWYER", "registration_number", "ga@x.test")[0][0], "REG-77")
+        self.assertEqual(self.stored("LAWYER", "registration_number", "mp@x.test")[0][0], "REG-78")
 
-    def test_bad_case_load_is_refused(self):
-        for bad in ("0", "51", "-1", "many", "2.5"):
-            self.assertEqual(self.add("bad@x.test", max_case_load=bad).status_code, 400)
+    def test_missing_long_or_repeated_registration_number_is_refused(self):
+        for bad in ("", "X" * 21, "reg-1001"):
+            self.assertEqual(self.add("bad@x.test", registration_number=bad).status_code, 400)
+        self.assertEqual(self.q("SELECT COUNT(*) FROM `USER` WHERE email = 'bad@x.test'")[0][0], 0)
+
+    def test_attorney_desk_number_is_saved(self):
+        self.add("desk@x.test", desk_number="d-7")
+        self.assertEqual(self.stored("GENERAL_ATTORNEY", "desk_number", "desk@x.test")[0][0], "D-7")
+
+    def test_missing_long_or_taken_desk_number_is_refused(self):
+        for bad in ("", "X" * 11, "d-101"):
+            self.assertEqual(self.add("bad@x.test", desk_number=bad).status_code, 400)
         self.assertEqual(self.q("SELECT COUNT(*) FROM `USER` WHERE email = 'bad@x.test'")[0][0], 0)
 
     def test_managing_partner_gets_an_appointed_date(self):

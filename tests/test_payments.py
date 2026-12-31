@@ -18,7 +18,7 @@ WALTER_FREE = "Share purchase agreement review"  # Walter's case, invoice 1 Due,
 CHARLES_CASE = "Warehouse lease negotiation"   # Charles's case, invoice 5 Due, no payment
 
 # SQLite triggers that make one statement fail, to prove a transaction rolls back completely
-BOOM_MAKES = "CREATE TRIGGER boom BEFORE INSERT ON MAKES BEGIN SELECT RAISE(ABORT, 'boom'); END"
+BOOM_PAYMENT_INSERT = "CREATE TRIGGER boom BEFORE INSERT ON PAYMENT BEGIN SELECT RAISE(ABORT, 'boom'); END"
 BOOM_INVOICE_UPDATE = "CREATE TRIGGER boom BEFORE UPDATE ON INVOICE BEGIN SELECT RAISE(ABORT, 'boom'); END"
 BOOM_PAYMENT_DELETE = "CREATE TRIGGER boom BEFORE DELETE ON PAYMENT BEGIN SELECT RAISE(ABORT, 'boom'); END"
 
@@ -40,7 +40,7 @@ class PaymentTestCase(AppTestCase):
         return rows[0] if rows else None
 
     def counts(self):
-        return tuple(self.q(f"SELECT COUNT(*) FROM {t}")[0][0] for t in ("PAYMENT", "MAKES"))
+        return self.q("SELECT COUNT(*) FROM PAYMENT")[0][0]
 
     def row(self, page, text):
         """The <tr> chunk of a page that contains the text."""
@@ -64,8 +64,8 @@ class PaymentSchemaAndSeedTests(PaymentTestCase):
     """The PAYMENT table rules and the seed data."""
 
     def insert_payment(self, invoice_id, admin_id, verified_at):
-        self.run_sql("INSERT INTO PAYMENT (amount, method, invoice_id, admin_id, verified_at) "
-                     "VALUES (50, 'Card', ?, ?, ?)", (invoice_id, admin_id, verified_at))
+        self.run_sql("INSERT INTO PAYMENT (amount, method, invoice_id, admin_id, verified_at, client_id) "
+                     "VALUES (50, 'Card', ?, ?, ?, ?)", (invoice_id, admin_id, verified_at, self.uid(CHARLES)))
 
     def test_admin_id_and_verified_at_must_be_both_null_or_both_set(self):
         invoice = self.invoice_of_review(DEMO_REVIEW)
@@ -90,7 +90,7 @@ class PaymentSchemaAndSeedTests(PaymentTestCase):
         self.assertNotEqual(invoice, self.invoice_of_review(DEMO_REVIEW))   # invoice 9 stays free for the demo
         self.assertEqual(invoice, self.invoice_of_case(WALTER_CASE))         # a case invoice
         self.assertEqual(self.invoice_status(invoice), "Due")
-        self.assertEqual(self.q("SELECT client_id FROM MAKES WHERE payment_id = ?", (rows[0][0],)),
+        self.assertEqual(self.q("SELECT client_id FROM PAYMENT WHERE payment_id = ?", (rows[0][0],)),
                          [(self.uid(WALTER),)])
         verified = self.q("SELECT COUNT(*) FROM PAYMENT WHERE admin_id IS NOT NULL AND verified_at IS NOT NULL")[0][0]
         self.assertEqual(verified, 4)
@@ -110,23 +110,23 @@ class PaymentSchemaAndSeedTests(PaymentTestCase):
 
     def test_every_seed_verification_query_returns_no_rows(self):
         queries = self.verification_queries()
-        self.assertEqual(sorted(queries), list(range(1, 19)))
+        self.assertEqual(sorted(queries), list(range(1, 17)))
         for number, sql in queries.items():
             with self.subTest(check=number):
                 self.assertEqual(self.q(sql), [], f"check {number} returned rows")
 
-    def test_check_7_catches_a_payment_that_does_not_match_its_invoice(self):
-        check7 = self.verification_queries()[7]
+    def test_check_5_catches_a_payment_that_does_not_match_its_invoice(self):
+        check5 = self.verification_queries()[5]
         verified_invoice = self.invoice_of_review("Employment contract template")  # Paid + verified
         unverified_payment = self.payment_for(self.invoice_of_case(WALTER_CASE))[0]
         # verified payment but invoice still Due
         self.run_sql("UPDATE INVOICE SET status = 'Due' WHERE invoice_id = ?", (verified_invoice,))
-        self.assertEqual(len(self.q(check7)), 1)
+        self.assertEqual(len(self.q(check5)), 1)
         self.run_sql("UPDATE INVOICE SET status = 'Paid' WHERE invoice_id = ?", (verified_invoice,))
-        self.assertEqual(self.q(check7), [])
+        self.assertEqual(self.q(check5), [])
         # unverified payment but invoice already Paid
         self.run_sql("UPDATE INVOICE SET status = 'Paid' WHERE invoice_id = ?", (self.invoice_of_case(WALTER_CASE),))
-        self.assertEqual(self.q(check7), [(unverified_payment,)])
+        self.assertEqual(self.q(check5), [(unverified_payment,)])
 
 
 class ClientPaymentTests(PaymentTestCase):
@@ -166,12 +166,12 @@ class ClientPaymentTests(PaymentTestCase):
         # extra fields a cheating client might send must be ignored
         r = self.pay(charles, invoice, method="Card", amount="1", admin_id="1", verified_at="2026-01-01")
         self.assertEqual(r.status_code, 302)
-        self.assertEqual(self.counts(), (before[0] + 1, before[1] + 1))
+        self.assertEqual(self.counts(), before + 1)
         payment_id, amount, method, paid_at, admin_id, verified_at = self.payment_for(invoice)
         self.assertEqual((float(amount), method), (50.0, "Card"))   # amount copied from the invoice
         self.assertIsNotNone(paid_at)
         self.assertEqual((admin_id, verified_at), (None, None))     # not verified yet
-        self.assertEqual(self.q("SELECT client_id FROM MAKES WHERE payment_id = ?", (payment_id,)),
+        self.assertEqual(self.q("SELECT client_id FROM PAYMENT WHERE payment_id = ?", (payment_id,)),
                          [(self.uid(CHARLES),)])
         self.assertEqual(self.invoice_status(invoice), "Due")       # stays Due
         # the client now sees "Awaiting verification" and no button
@@ -253,9 +253,9 @@ class ClientPaymentTests(PaymentTestCase):
         self.assertEqual(charles.get(f"/payments/pay/{invoice}").status_code, 405)
         self.assertEqual(self.counts(), before)
 
-    def test_failure_after_the_payment_insert_rolls_everything_back(self):
+    def test_failure_of_the_payment_insert_saves_nothing(self):
         invoice = self.invoice_of_review(DEMO_REVIEW)
-        self.run_sql(BOOM_MAKES)    # the MAKES insert (step 2) fails after the PAYMENT insert
+        self.run_sql(BOOM_PAYMENT_INSERT)
         before = self.counts()
         r = self.pay(self.login(CHARLES), invoice, method="Card")
         self.assertEqual(r.status_code, 500)
@@ -298,7 +298,7 @@ class AdminPaymentTests(PaymentTestCase):
             self.assertEqual(client.get(f"/payments/admin/{invoice}/record").status_code, 403)
             self.assertEqual(self.verify(client, payment).status_code, 403)
             self.assertEqual(self.reject(client, payment).status_code, 403)
-            self.assertEqual(self.record(client, invoice, method="Card", client_ids=[self.uid(CHARLES)]).status_code, 403)
+            self.assertEqual(self.record(client, invoice, method="Card").status_code, 403)
         anon = self.app.test_client()
         self.assertEqual(anon.get("/payments/admin").status_code, 302)
         self.assertEqual(self.counts(), before)
@@ -315,7 +315,7 @@ class AdminPaymentTests(PaymentTestCase):
         self.assertIsNotNone(verified_at)
         self.assertEqual(self.invoice_status(invoice), "Paid")
         self.assertEqual(self.q("SELECT status FROM `CASE` WHERE invoice_id = ?", (invoice,))[0][0], "Ongoing")
-        self.assertEqual(self.counts(), (5, 6))                     # nothing added or removed
+        self.assertEqual(self.counts(), 5)                     # nothing added or removed
         awaiting = self.html(self.login(ADMIN).get("/payments/admin")).split("Invoices due with no payment")[0]
         self.assertNotIn(WALTER_CASE, awaiting)
 
@@ -370,13 +370,12 @@ class AdminPaymentTests(PaymentTestCase):
         self.assertEqual(self.q("SELECT admin_id FROM PAYMENT WHERE payment_id = ?", (payment,))[0][0], None)
 
     # ---- reject ----
-    def test_reject_deletes_the_makes_rows_and_the_payment_and_the_client_can_pay_again(self):
+    def test_reject_deletes_the_payment_and_the_client_can_pay_again(self):
         invoice = self.invoice_of_case(WALTER_CASE)
         payment = self.payment_for(invoice)[0]
         r = self.reject(self.login(ADMIN), payment)
         self.assertEqual(r.status_code, 302)
-        self.assertEqual(self.counts(), (4, 5))
-        self.assertEqual(self.q("SELECT COUNT(*) FROM MAKES WHERE payment_id = ?", (payment,))[0][0], 0)
+        self.assertEqual(self.counts(), 4)
         self.assertIsNone(self.payment_for(invoice))
         self.assertEqual(self.invoice_status(invoice), "Due")       # still owed
         walter = self.login(WALTER)
@@ -394,39 +393,37 @@ class AdminPaymentTests(PaymentTestCase):
         r = self.reject(self.login(ADMIN), 9999, follow_redirects=True)
         self.assertIn("no longer exists", self.html(r))
 
-    def test_failure_while_deleting_the_payment_restores_the_makes_rows(self):
+    def test_failure_while_deleting_the_payment_keeps_it(self):
         payment = self.payment_for(self.invoice_of_case(WALTER_CASE))[0]
-        self.run_sql(BOOM_PAYMENT_DELETE)     # the DELETE of PAYMENT fails after the MAKES rows were deleted
+        self.run_sql(BOOM_PAYMENT_DELETE)     # the DELETE of PAYMENT fails
         before = self.counts()
         self.assertEqual(self.reject(self.login(ADMIN), payment).status_code, 500)
         self.assertEqual(self.counts(), before)
-        self.assertEqual(self.q("SELECT COUNT(*) FROM MAKES WHERE payment_id = ?", (payment,))[0][0], 1)
 
     # ---- offline fallback ----
     def test_offline_payment_is_saved_already_verified_and_marks_paid(self):
         invoice = self.invoice_of_review(DEMO_REVIEW)
         admin = self.login(ADMIN)
-        r = self.record(admin, invoice, method="Bank transfer", client_ids=[self.uid(CHARLES)], amount="1")
+        r = self.record(admin, invoice, method="Bank transfer", amount="1")
         self.assertEqual(r.status_code, 302)
         payment_id, amount, method, paid_at, admin_id, verified_at = self.payment_for(invoice)
         self.assertEqual((float(amount), method, admin_id), (50.0, "Bank transfer", self.uid(ADMIN)))
         self.assertIsNotNone(paid_at)
         self.assertIsNotNone(verified_at)
-        self.assertEqual(self.q("SELECT client_id FROM MAKES WHERE payment_id = ?", (payment_id,)),
+        self.assertEqual(self.q("SELECT client_id FROM PAYMENT WHERE payment_id = ?", (payment_id,)),
                          [(self.uid(CHARLES),)])
         self.assertEqual(self.invoice_status(invoice), "Paid")
 
-    def test_offline_joint_payment_by_two_clients(self):
-        invoice = self.invoice_of_review(DEMO_REVIEW)
-        ids = [self.uid(CHARLES), self.uid(WALTER)]
-        self.assertEqual(self.record(self.login(ADMIN), invoice, method="Card", client_ids=ids).status_code, 302)
-        self.assertEqual(self.counts(), (6, 8))   # seed has 5 payments and 6 MAKES rows
-        self.assertEqual(self.q("SELECT COUNT(*) FROM MAKES m JOIN PAYMENT p ON p.payment_id = m.payment_id "
-                                "WHERE p.invoice_id = ?", (invoice,))[0][0], 2)
+    def test_offline_payment_belongs_to_the_billed_client_whatever_is_posted(self):
+        invoice = self.invoice_of_review(DEMO_REVIEW)    # Charles's review
+        r = self.record(self.login(ADMIN), invoice, method="Card", client_id=self.uid(WALTER))
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(self.q("SELECT client_id FROM PAYMENT WHERE invoice_id = ?", (invoice,)),
+                         [(self.uid(CHARLES),)])
 
     def test_offline_payment_accepts_cash(self):
         invoice = self.invoice_of_case(CHARLES_CASE)
-        self.record(self.login(ADMIN), invoice, method="Cash", client_ids=[self.uid(CHARLES)])
+        self.record(self.login(ADMIN), invoice, method="Cash")
         self.assertEqual(self.invoice_status(invoice), "Paid")
         self.assertEqual(self.q("SELECT status FROM `CASE` WHERE invoice_id = ?", (invoice,))[0][0], "Ongoing")
 
@@ -436,7 +433,7 @@ class AdminPaymentTests(PaymentTestCase):
         before = self.counts()
         r = admin.get(f"/payments/admin/{invoice}/record", follow_redirects=True)
         self.assertIn("awaiting verification", self.html(r))
-        r = self.record(admin, invoice, method="Card", client_ids=[self.uid(WALTER)], follow_redirects=True)
+        r = self.record(admin, invoice, method="Card", follow_redirects=True)
         self.assertIn("awaiting verification", self.html(r))
         self.assertEqual(self.counts(), before)
         self.assertEqual(self.invoice_status(invoice), "Due")
@@ -447,40 +444,36 @@ class AdminPaymentTests(PaymentTestCase):
         admin.get(f"/payments/admin/{invoice}/record")           # the Admin opens the form...
         self.pay(self.login(CHARLES), invoice, method="Card")      # ...the client pays in the app...
         before = self.counts()
-        r = self.record(admin, invoice, method="Cash", client_ids=[self.uid(CHARLES)], follow_redirects=True)
+        r = self.record(admin, invoice, method="Cash", follow_redirects=True)
         self.assertIn("awaiting verification", self.html(r))     # ...so the offline save is refused
         self.assertEqual(self.counts(), before)
 
     def test_already_paid_invoice_cannot_be_recorded(self):
         paid = self.invoice_of_review("Employment contract template")
         before = self.counts()
-        r = self.record(self.login(ADMIN), paid, method="Card", client_ids=[self.uid(WALTER)])
+        r = self.record(self.login(ADMIN), paid, method="Card")
         self.assertEqual(r.status_code, 302)
         self.assertEqual(self.counts(), before)
 
     def test_second_offline_attempt_is_refused(self):
         invoice = self.invoice_of_review(DEMO_REVIEW)
         admin = self.login(ADMIN)
-        self.record(admin, invoice, method="Card", client_ids=[self.uid(CHARLES)])
+        self.record(admin, invoice, method="Card")
         before = self.counts()
-        self.assertEqual(self.record(admin, invoice, method="Card", client_ids=[self.uid(CHARLES)]).status_code, 302)
+        self.assertEqual(self.record(admin, invoice, method="Card").status_code, 302)
         self.assertEqual(self.counts(), before)
 
     def test_unknown_invoice_is_404(self):
         admin = self.login(ADMIN)
         self.assertEqual(admin.get("/payments/admin/9999/record").status_code, 404)
-        self.assertEqual(self.record(admin, 9999, method="Card", client_ids=[1]).status_code, 404)
+        self.assertEqual(self.record(admin, 9999, method="Card").status_code, 404)
 
     def test_invalid_offline_input_is_rejected_and_nothing_is_written(self):
         invoice = self.invoice_of_review(DEMO_REVIEW)
         admin = self.login(ADMIN)
-        charles = self.uid(CHARLES)
-        bad = [dict(method="", client_ids=[charles]),            # no method
-               dict(method="Bitcoin", client_ids=[charles]),     # method not allowed
-               dict(method="Card"),                            # no paying client
-               dict(method="Card", client_ids=[9999]),         # client does not exist
-               dict(method="Card", client_ids=["abc"]),        # not a number
-               dict(method="Card", client_ids=[self.uid(MIKE)])]  # a lawyer is not a client
+        bad = [dict(method=""),            # no method
+               dict(method="Bitcoin"),     # method not allowed
+               dict(method="Cash on Mars")]
         for data in bad:
             with self.subTest(data=str(data)):
                 before = self.counts()
@@ -492,15 +485,15 @@ class AdminPaymentTests(PaymentTestCase):
         invoice = self.invoice_of_review(DEMO_REVIEW)
         before = self.counts()
         r = self.post(self.login(ADMIN), f"/payments/admin/{invoice}/record",
-                      {"method": "Card", "client_ids": [self.uid(CHARLES)]}, token=False)
+                      {"method": "Card"}, token=False)
         self.assertEqual(r.status_code, 400)
         self.assertEqual(self.counts(), before)
 
     def test_offline_failure_midway_rolls_everything_back(self):
         invoice = self.invoice_of_review(DEMO_REVIEW)
-        self.run_sql(BOOM_MAKES)    # fails after the PAYMENT insert
+        self.run_sql(BOOM_INVOICE_UPDATE)    # fails after the PAYMENT insert
         before = self.counts()
-        r = self.record(self.login(ADMIN), invoice, method="Card", client_ids=[self.uid(CHARLES)])
+        r = self.record(self.login(ADMIN), invoice, method="Card")
         self.assertEqual(r.status_code, 500)
         self.assertEqual(self.counts(), before)
         self.assertIsNone(self.payment_for(invoice))

@@ -7,7 +7,7 @@
   <div class="table-wrap"><table class="table">
     <thead><tr><th>Name</th><th>Type</th><th>Salary</th><th>Expertise</th><th></th></tr></thead>
     <tbody>{% for l in lawyers %}<tr>
-      <td>{{ l.name }}{{ on_leave(away.get(l.user_id)) }}<br><span class="muted">{{ l.email }}</span></td><td>{{ l.lawyer_type }}<br><span class="muted">{% if l.max_case_load %}Max case load: {{ l.max_case_load }}{% elif l.appointed_date %}Since {{ l.appointed_date }}{% endif %}</span></td>
+      <td>{{ l.name }}{{ on_leave(away.get(l.user_id)) }}<br><span class="muted">{{ l.email }}</span></td><td>{{ l.lawyer_type }}<br><span class="muted">Reg. no. {{ l.registration_number }}{% if l.desk_number %}, desk {{ l.desk_number }}{% endif %}{% if l.appointed_date %}, since {{ l.appointed_date }}{% endif %}</span></td>
       <td>{{ "%.2f"|format(l.monthly_salary) }}</td><td>{{ l.expertise|join(", ") }}</td>
       <td><form method="post" action="{{ url_for('admin.delete_lawyer', user_id=l.user_id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -24,7 +24,8 @@
     <select id="lawyer_type" name="lawyer_type" required>
       {% for t in ("General Attorney", "Managing Partner") %}<option {% if t == form.lawyer_type %}selected{% endif %}>{{ t }}</option>{% endfor %}
     </select>
-    <label for="max_case_load">Max case load (General Attorney only)</label><input type="number" id="max_case_load" name="max_case_load" min="1" max="50" value="{{ default_load }}">
+    <label for="registration_number">Registration number</label><input type="text" id="registration_number" name="registration_number" maxlength="20" required value="{{ form.registration_number }}">
+    <label for="desk_number">Desk number (General Attorney only)</label><input type="text" id="desk_number" name="desk_number" maxlength="10" value="{{ form.desk_number }}">
     <label for="salary">Monthly salary</label><input type="text" inputmode="decimal" id="salary" name="salary" required value="{{ form.salary }}">
     <label for="expertise">Fields of expertise (separate with commas)</label><input type="text" id="expertise" name="expertise" required value="{{ form.expertise }}">
     <button type="submit" class="btn btn-primary">Add lawyer</button>

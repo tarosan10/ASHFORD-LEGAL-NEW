@@ -131,6 +131,20 @@ def accept(review_id):
     conn = get_connection()
     try:
         cur = conn.cursor()
+        # Lock my own row first: leave approval takes the same lock, so my leave
+        # cannot be approved in the middle of this.
+        cur.execute("SELECT user_id FROM GENERAL_ATTORNEY WHERE user_id = %s FOR UPDATE", (session["user_id"],))
+        cur.fetchone()
+        # Am I on approved leave today?
+        cur.execute(
+            "SELECT leave_id FROM LEAVE_REQUEST WHERE attorney_id = %s AND status = 'Approved' "
+            "AND CURDATE() BETWEEN start_date AND end_date",
+            (session["user_id"],),
+        )
+        if cur.fetchall():
+            conn.rollback()
+            flash("You are on approved leave today, so you cannot accept a review.", "error")
+            return redirect(url_for("attorney.reviews"))
         # Atomic check-and-set: only a review that is STILL Pending and whose invoice
         # is Paid (subquery) is taken, so two attorneys cannot both accept it.
         # status and attorney_id change together, as the CHECK on DOC_REVIEW requires.

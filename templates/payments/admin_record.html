@@ -18,15 +18,7 @@
       {% endfor %}
     </select>
 
-    <fieldset class="check-list">
-      <legend>Paid by (tick one or more clients)</legend>
-      {% for c in clients %}
-      <label class="check-item">
-        <input type="checkbox" name="client_ids" value="{{ c.user_id }}" {% if c.user_id in selected %}checked{% endif %}>
-        {{ c.name }} <span class="muted">({{ c.company_name }})</span>
-      </label>
-      {% endfor %}
-    </fieldset>
+    <p>Paid by: <strong>{{ invoice.client_name }}</strong> <span class="muted">({{ invoice.company_name }})</span></p>
 
     <button type="submit" class="btn btn-primary">Record verified payment</button>
     <a class="btn" href="{{ url_for('payments.admin_list') }}">Cancel</a>

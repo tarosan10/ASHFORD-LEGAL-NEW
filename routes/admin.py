@@ -3,6 +3,7 @@ from decimal import Decimal, InvalidOperation
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 from werkzeug.security import generate_password_hash
+from mysql.connector import IntegrityError
 
 from access import admin_required
 from db import get_connection
@@ -13,10 +14,9 @@ bp = Blueprint("admin", __name__, url_prefix="/admin")
 
 # The insert for each lawyer_type's subtype table (fixed strings, never built from input).
 SUBTYPE_INSERT = {
-    "General Attorney": "INSERT INTO GENERAL_ATTORNEY (user_id, max_case_load) VALUES (%s, %s)",
+    "General Attorney": "INSERT INTO GENERAL_ATTORNEY (user_id, desk_number) VALUES (%s, %s)",
     "Managing Partner": "INSERT INTO MANAGING_PARTNER (user_id, appointed_date) VALUES (%s, CURDATE())",
 }
-DEFAULT_CASE_LOAD = 5
 
 
 @bp.route("/")
@@ -87,6 +87,11 @@ def save_case_type():
             cur.execute("INSERT INTO CASE_TYPE (type_name, fee) VALUES (%s, %s)", (name, fee))
         cur.close()
         conn.commit()
+    except IntegrityError as error:  # someone saved the same name a moment ago (UNIQUE)
+        if error.errno != 1062:  # 1062 = duplicate key; anything else is a real fault
+            raise
+        flash("A case type with that name already exists.", "error")
+        return redirect(url_for("admin.case_types"))
     finally:
         conn.rollback()
         conn.close()
@@ -125,14 +130,15 @@ def delete_case_type(type_id):
 @admin_required
 def lawyers():
     """List lawyers (GET) or add one in a single transaction (POST)."""
-    form = {k: request.form.get(k, "").strip() for k in ("name", "email", "lawyer_type", "salary", "expertise")}
+    form = {k: request.form.get(k, "").strip() for k in ("name", "email", "lawyer_type", "registration_number", "desk_number", "salary", "expertise")}
     status = 200
     if request.method == "POST":
         password = request.form.get("password", "")
         email = form["email"].lower()
         salary = parse_money(form["salary"])
-        # only used for a General Attorney
-        case_load = request.form.get("max_case_load", "").strip() or str(DEFAULT_CASE_LOAD)
+        registration_number = request.form.get("registration_number", "").strip().upper()
+        desk_number = form["desk_number"].upper()  # only used for a General Attorney
+        is_attorney = form["lawyer_type"] == "General Attorney"
         # comma separated; a dict keeps one of each, ignoring capitals
         fields = list({same_key(f.strip()): f.strip() for f in form["expertise"].split(",") if f.strip()}.values())
         errors = []
@@ -144,8 +150,10 @@ def lawyers():
             errors.append("The temporary password needs at least 8 characters.")
         if form["lawyer_type"] not in SUBTYPE_INSERT:
             errors.append("Choose a lawyer type.")
-        if not (case_load.isdecimal() and 1 <= int(case_load) <= 50):
-            errors.append("Enter a max case load from 1 to 50.")
+        if not registration_number or len(registration_number) > 20:
+            errors.append("Enter a registration number of at most 20 characters.")
+        if is_attorney and (not desk_number or len(desk_number) > 10):
+            errors.append("Enter a desk number of at most 10 characters.")
         if salary is None:
             errors.append("Enter a salary above 0.")
         if not fields or any(len(f) > 100 for f in fields):
@@ -157,22 +165,37 @@ def lawyers():
                 cur = conn.cursor()
                 # Is the email already used by any user? (email is also UNIQUE.)
                 cur.execute("SELECT user_id FROM `USER` WHERE email = %s", (email,))
-                if cur.fetchone():
+                email_taken = cur.fetchone() is not None
+                # Registration numbers are unique too: one per lawyer.
+                cur.execute("SELECT user_id FROM LAWYER WHERE registration_number = %s", (registration_number,))
+                number_taken = cur.fetchone() is not None
+                desk_taken = False
+                if is_attorney:
+                    # Desk numbers are unique too: one attorney per desk.
+                    cur.execute("SELECT user_id FROM GENERAL_ATTORNEY WHERE desk_number = %s", (desk_number,))
+                    desk_taken = cur.fetchone() is not None
+                if email_taken:
                     errors.append("That email is already registered.")
+                elif number_taken:
+                    errors.append("That registration number is already registered.")
+                elif desk_taken:
+                    errors.append("That desk number is already taken.")
                 else:
                     # Step 1: the USER row (supertype), storing only the password hash.
                     cur.execute(
-                        "INSERT INTO `USER` (name, email, role, password_hash) VALUES (%s, %s, 'lawyer', %s)",
+                        "INSERT INTO `USER` (name, email, password_hash) VALUES (%s, %s, %s)",
                         (form["name"], email, generate_password_hash(password)),
                     )
                     user_id = cur.lastrowid
                     # Step 2: the LAWYER row, sharing the same user_id.
                     cur.execute(
-                        "INSERT INTO LAWYER (user_id, lawyer_type, monthly_salary) VALUES (%s, %s, %s)",
-                        (user_id, form["lawyer_type"], salary),
+                        "INSERT INTO LAWYER (user_id, monthly_salary, registration_number) "
+                        "VALUES (%s, %s, %s)",
+                        (user_id, salary, registration_number),
                     )
-                    # Step 3: the one subtype table that matches lawyer_type.
-                    extra = (int(case_load),) if form["lawyer_type"] == "General Attorney" else ()
+                    # Step 3: the one subtype table for the chosen type.
+                    extra = (desk_number,) if is_attorney else ()
+                    # Insert the subclass row: desk number for an attorney, today's date for a partner.
                     cur.execute(SUBTYPE_INSERT[form["lawyer_type"]], (user_id, *extra))
                     for field in fields:
                         # Step 4: one row per field of expertise.
@@ -183,6 +206,10 @@ def lawyers():
                     conn.commit()
                     flash("Lawyer added.", "success")
                     return redirect(url_for("admin.lawyers"))
+            except IntegrityError as error:  # the same value was saved a moment ago (UNIQUE)
+                if error.errno != 1062:  # 1062 = duplicate key; anything else is a real fault
+                    raise
+                errors.append("That email, registration number or desk number is already registered.")
             finally:
                 conn.rollback()  # undoes a half-finished insert; nothing after commit
                 conn.close()
@@ -195,8 +222,10 @@ def lawyers():
         cur = conn.cursor(dictionary=True)
         # Every lawyer with name, email, type and salary (this page is Admin only).
         cur.execute(
-            "SELECT l.user_id, u.name, u.email, l.lawyer_type, l.monthly_salary, g.max_case_load, m.appointed_date "
+            "SELECT l.user_id, u.name, u.email, r.lawyer_type, l.monthly_salary, l.registration_number, "
+            "g.desk_number, m.appointed_date "
             "FROM LAWYER l JOIN `USER` u ON u.user_id = l.user_id "
+            "JOIN USER_ROLE r ON r.user_id = l.user_id AND r.role = 'lawyer' "
             "LEFT JOIN GENERAL_ATTORNEY g ON g.user_id = l.user_id "
             "LEFT JOIN MANAGING_PARTNER m ON m.user_id = l.user_id ORDER BY u.name"
         )
@@ -210,8 +239,7 @@ def lawyers():
         conn.close()
     for row in rows:
         row["expertise"] = [e["field_of_expertise"] for e in expertise if e["user_id"] == row["user_id"]]
-    return render_template("admin/lawyers.html", lawyers=rows, form=form, away=away,
-                           default_load=DEFAULT_CASE_LOAD), status
+    return render_template("admin/lawyers.html", lawyers=rows, form=form, away=away), status
 
 
 @bp.route("/lawyers/<int:user_id>/delete", methods=["POST"])
@@ -289,7 +317,7 @@ def clients():
                 else:
                     # Step 1: the USER row, storing only the password hash.
                     cur.execute(
-                        "INSERT INTO `USER` (name, email, role, password_hash) VALUES (%s, %s, 'client', %s)",
+                        "INSERT INTO `USER` (name, email, password_hash) VALUES (%s, %s, %s)",
                         (form["name"], email, generate_password_hash(password)),
                     )
                     # Step 2: the CLIENT row (subtype), sharing the same user_id.
@@ -301,6 +329,10 @@ def clients():
                     conn.commit()
                     flash("Client registered.", "success")
                     return redirect(url_for("admin.clients"))
+            except IntegrityError as error:  # the same value was saved a moment ago (UNIQUE)
+                if error.errno != 1062:  # 1062 = duplicate key; anything else is a real fault
+                    raise
+                errors.append("That email is already registered.")
             finally:
                 conn.rollback()  # undoes a half-finished insert; nothing after commit
                 conn.close()

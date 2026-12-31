@@ -119,7 +119,7 @@ def drop_removed_account():
         cur = conn.cursor()
         # Does the logged-in user still exist with the same role?
         cur.execute(
-            "SELECT user_id FROM `USER` WHERE user_id = %s AND role = %s",
+            "SELECT user_id FROM USER_ROLE WHERE user_id = %s AND role = %s",
             (session["user_id"], session.get("role")),
         )
         found = cur.fetchone()

@@ -45,6 +45,9 @@ def _sqlite_seed():
     s = (ROOT / "sql" / "seed.sql").read_text(encoding="utf-8")
     s = s[: s.index("-- VERIFICATION:")]
     s = re.sub(r"^USE .*?;\s*$", "", s, flags=re.M)
+    # MySQL date arithmetic in the seed, written the SQLite way.
+    s = s.replace("DAYOFWEEK(CURDATE())", "(CAST(strftime('%w', 'now') AS INTEGER) + 1)")
+    s = re.sub(r"CURDATE\(\) ([+-]) INTERVAL (\(CASE .*? END\)|\d+) DAY", r"date('now', '\1' || \2 || ' days')", s)
     return s.replace("START TRANSACTION;", "BEGIN;")
 
 
@@ -68,7 +71,12 @@ class _Cursor:
     def execute(self, sql, params=()):
         sql = sql.replace(" FOR UPDATE", "").replace("%s", "?").replace("CURDATE()", "date('now')").replace("NOW()", "datetime('now')")
         params = tuple(float(p) if isinstance(p, Decimal) else p for p in params)
-        self._c.execute(sql, params)
+        try:
+            self._c.execute(sql, params)
+        except sqlite3.IntegrityError as error:
+            # MySQL numbers its errors; 1062 means duplicate key.
+            error.errno = 1062 if str(error).startswith(("UNIQUE", "dup")) else 0
+            raise
 
     def fetchone(self):
         row = self._c.fetchone()
@@ -114,6 +122,7 @@ def _install_fake_driver():
     connector = types.ModuleType("mysql.connector")
     connector.connect = lambda **kwargs: _Connection()
     connector.Error = Exception
+    connector.IntegrityError = sqlite3.IntegrityError
     mysql.connector = connector
     sys.modules["mysql"] = mysql
     sys.modules["mysql.connector"] = connector

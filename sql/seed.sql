@@ -1,5 +1,5 @@
 -- =====================================================================
--- Ashford Legal seed data
+-- Ashford Legal seed (demo) data
 -- Run AFTER sql/schema.sql, on the freshly created (empty) database:
 --     mysql -u <user> -p < sql/seed.sql
 --
@@ -7,6 +7,7 @@
 --   donna.paulsen@ashfordlegal.test          admin
 --   walter.gillis@gillisindustries.test         client (Gillis Industries, 2 cases)
 --   charles.forstman@forstmancapital.test           client (Forstman Capital, 3 cases)
+--   daniel@mckernenmotors.test       client (McKernen Motors, no cases yet)
 --   mike.ross@ashfordlegal.test      lawyer, General Attorney
 --   rachel.zane@ashfordlegal.test    lawyer, General Attorney
 --   harvey.specter@ashfordlegal.test    lawyer, Managing Partner
@@ -18,11 +19,9 @@
 -- documents. The other case types, fees, salaries, expertise fields,
 -- names, companies and case texts are invented demo values.
 --
--- Rule enforced here: LAWYER.lawyer_type always matches the subtype
--- table the lawyer is in. A General Attorney is in GENERAL_ATTORNEY
--- only, a Managing Partner in MANAGING_PARTNER only. The subtype rows
--- below are derived from lawyer_type, and the verification queries at
--- the end must each return ZERO rows.
+-- Rule kept here: every user is in exactly one of ADMIN, CLIENT, LAWYER, and
+-- every lawyer in exactly one of GENERAL_ATTORNEY, MANAGING_PARTNER. The
+-- verification queries at the end must each return ZERO rows.
 --
 -- Every table has demo rows. Four payments are VERIFIED (admin_id and
 -- verified_at set, invoice Paid) and one is UNVERIFIED (payment 5 on case
@@ -30,8 +29,8 @@
 --
 -- schema.sql enforces many rules with CHECK constraints (case assignment,
 -- leave decisions, doc review state, rating range, ...). Verification
--- checks 5, 6, 11 and 13 below repeat some of them as a second safety net;
--- checks 1-4 and 14-18 cover rules only the application can keep.
+-- checks 3, 4, 9 and 11 below repeat some of them as a second safety net;
+-- checks 1, 2 and 12-16 cover rules only the application can keep.
 -- In batch mode (mysql < seed.sql) a passing check prints nothing, so run
 -- the checks interactively or with `mysql -t` to see the empty sets.
 -- =====================================================================
@@ -41,7 +40,7 @@ USE ashford_legal;
 START TRANSACTION;
 
 -- ---------------------------------------------------------------------
--- 1. Case types (needed by Feature 4, since Feature 1 is not built yet).
+-- 1. Case types and their fixed fees.
 -- ---------------------------------------------------------------------
 INSERT INTO CASE_TYPE (type_name, fee) VALUES
     ('Corporate',             5000.00),
@@ -50,16 +49,16 @@ INSERT INTO CASE_TYPE (type_name, fee) VALUES
     ('Intellectual Property', 4500.00);
 
 -- ---------------------------------------------------------------------
--- 2. Users: 1 admin, 2 clients, 3 lawyers (password hashes by gen_hashes.py).
+-- 2. Users: 1 admin, 3 clients, 3 lawyers (password hashes by gen_hashes.py).
 -- ---------------------------------------------------------------------
-INSERT INTO `USER` (name, email, role, password_hash) VALUES
-    ('Donna Paulsen', 'donna.paulsen@ashfordlegal.test',         'admin',  'scrypt:32768:8:1$lOO05YIgI7yBq8Pa$ab772784af3191c17bfe078f17a03bb5205163a79f186aac7e8bb7564b76f91173521013a6a254d8875546997b55865c8364ad3e7f7830a253c2862b2790fab7'),
-    ('Walter Gillis',        'walter.gillis@gillisindustries.test',        'client', 'scrypt:32768:8:1$vQCxL1BuX24v2WZG$00294c03d216cb20f8e72539107d360cd8505c3836851a10f873b9f51b8b5505a3b58e9547ffef73aa772f758b5a6caae629ed4b7f177b477c628d3810aeb1e5'),
-    ('Charles Forstman',        'charles.forstman@forstmancapital.test',          'client', 'scrypt:32768:8:1$QNNriddOmNbo95Dq$03de390d5ab5fda94e03db7dcf322f379dee1e9b6851b1037ac95ea89a6b9df4edc7a674ed14dd2821ca6240868c7dfc35fb199ab34003a4575800bb932bd202'),
-    ('Daniel',             'daniel@mckernenmotors.test',     'client', 'scrypt:32768:8:1$9QPAef4rWBv3zUBM$26064eb9a9ee3d29e0c6e35f708b3cff223e3528d117ea4eb0ea7bd08795a1d2357a275bc743c424505368f8aa0bffd886ba96862d57b30641fae2bcf2aaadc1'),
-    ('Mike Ross',          'mike.ross@ashfordlegal.test',     'lawyer', 'scrypt:32768:8:1$TMzKOkQBg0V5qIJo$812f416be27d337ebba3d151bcfa77bcf321eb931e658942912956b23963696eb7439492225f25b2bd2b7ca050c761906b00f860d4df374e1278a6e0e0342420'),
-    ('Rachel Zane',        'rachel.zane@ashfordlegal.test',   'lawyer', 'scrypt:32768:8:1$Qxd0yEU0W4zXnw7O$818de0c20d05fa88f945ca93d677b831024f0c0149506cb31b3ffb9fdd114c6d5f01f7a89c92ac300508c6f5e610ecb69b12c257d56fa7b030b14e1abc71d841'),
-    ('Harvey Specter',        'harvey.specter@ashfordlegal.test',   'lawyer', 'scrypt:32768:8:1$kIEyIB45z0lB0nQu$f43134c1b0b531809a1a79ace2553b0e19fc35b898d1edd6aea772339fb12eac96bbb894fad12c7a49f7329a690b54dbe5663fa3133be19f7bf0d295a0b7d305');
+INSERT INTO `USER` (name, email, password_hash) VALUES
+    ('Donna Paulsen', 'donna.paulsen@ashfordlegal.test',  'scrypt:32768:8:1$lOO05YIgI7yBq8Pa$ab772784af3191c17bfe078f17a03bb5205163a79f186aac7e8bb7564b76f91173521013a6a254d8875546997b55865c8364ad3e7f7830a253c2862b2790fab7'),
+    ('Walter Gillis',        'walter.gillis@gillisindustries.test', 'scrypt:32768:8:1$vQCxL1BuX24v2WZG$00294c03d216cb20f8e72539107d360cd8505c3836851a10f873b9f51b8b5505a3b58e9547ffef73aa772f758b5a6caae629ed4b7f177b477c628d3810aeb1e5'),
+    ('Charles Forstman',        'charles.forstman@forstmancapital.test', 'scrypt:32768:8:1$QNNriddOmNbo95Dq$03de390d5ab5fda94e03db7dcf322f379dee1e9b6851b1037ac95ea89a6b9df4edc7a674ed14dd2821ca6240868c7dfc35fb199ab34003a4575800bb932bd202'),
+    ('Daniel',             'daniel@mckernenmotors.test', 'scrypt:32768:8:1$9QPAef4rWBv3zUBM$26064eb9a9ee3d29e0c6e35f708b3cff223e3528d117ea4eb0ea7bd08795a1d2357a275bc743c424505368f8aa0bffd886ba96862d57b30641fae2bcf2aaadc1'),
+    ('Mike Ross',          'mike.ross@ashfordlegal.test', 'scrypt:32768:8:1$TMzKOkQBg0V5qIJo$812f416be27d337ebba3d151bcfa77bcf321eb931e658942912956b23963696eb7439492225f25b2bd2b7ca050c761906b00f860d4df374e1278a6e0e0342420'),
+    ('Rachel Zane',        'rachel.zane@ashfordlegal.test', 'scrypt:32768:8:1$Qxd0yEU0W4zXnw7O$818de0c20d05fa88f945ca93d677b831024f0c0149506cb31b3ffb9fdd114c6d5f01f7a89c92ac300508c6f5e610ecb69b12c257d56fa7b030b14e1abc71d841'),
+    ('Harvey Specter',        'harvey.specter@ashfordlegal.test', 'scrypt:32768:8:1$kIEyIB45z0lB0nQu$f43134c1b0b531809a1a79ace2553b0e19fc35b898d1edd6aea772339fb12eac96bbb894fad12c7a49f7329a690b54dbe5663fa3133be19f7bf0d295a0b7d305');
 
 -- ---------------------------------------------------------------------
 -- 3. Admin subtype row.
@@ -69,7 +68,7 @@ INSERT INTO ADMIN (user_id, office_extension)
 SELECT user_id, '101' FROM `USER` WHERE email = 'donna.paulsen@ashfordlegal.test';
 
 -- ---------------------------------------------------------------------
--- 4. Client subtype rows (two demo clients).
+-- 4. Client subtype rows (three demo clients).
 -- ---------------------------------------------------------------------
 -- Walter Gillis's company details.
 INSERT INTO CLIENT (user_id, company_name, company_address, contact_phone)
@@ -81,27 +80,27 @@ INSERT INTO CLIENT (user_id, company_name, company_address, contact_phone)
 SELECT user_id, 'Forstman Capital', '48 Mill Road, Rivertown', '+1-555-0102'
 FROM `USER` WHERE email = 'charles.forstman@forstmancapital.test';
 
--- ---------------------------------------------------------------------
--- 5. Lawyers. lawyer_type is set here; the subtype tables below are derived from it.
--- ---------------------------------------------------------------------
 -- Daniel's company details.
 INSERT INTO CLIENT (user_id, company_name, company_address, contact_phone)
 SELECT user_id, 'McKernen Motors', '7 Foundry Lane, Springfield', '+1-555-0103'
 FROM `USER` WHERE email = 'daniel@mckernenmotors.test';
 
+-- ---------------------------------------------------------------------
+-- 5. Lawyers, then the one subtype table each lawyer belongs to.
+-- ---------------------------------------------------------------------
 -- Mike Ross is a General Attorney.
-INSERT INTO LAWYER (user_id, lawyer_type, monthly_salary)
-SELECT user_id, 'General Attorney', 4200.00
+INSERT INTO LAWYER (user_id, monthly_salary, registration_number)
+SELECT user_id, 4200.00, 'REG-1001'
 FROM `USER` WHERE email = 'mike.ross@ashfordlegal.test';
 
 -- Rachel Zane is a General Attorney.
-INSERT INTO LAWYER (user_id, lawyer_type, monthly_salary)
-SELECT user_id, 'General Attorney', 4800.00
+INSERT INTO LAWYER (user_id, monthly_salary, registration_number)
+SELECT user_id, 4800.00, 'REG-1002'
 FROM `USER` WHERE email = 'rachel.zane@ashfordlegal.test';
 
 -- Harvey Specter is the Managing Partner.
-INSERT INTO LAWYER (user_id, lawyer_type, monthly_salary)
-SELECT user_id, 'Managing Partner', 9500.00
+INSERT INTO LAWYER (user_id, monthly_salary, registration_number)
+SELECT user_id, 9500.00, 'REG-1003'
 FROM `USER` WHERE email = 'harvey.specter@ashfordlegal.test';
 
 -- Fields of expertise (multivalued attribute): Mike has two.
@@ -122,16 +121,18 @@ SELECT user_id, 'Corporate Law' FROM `USER` WHERE email = 'harvey.specter@ashfor
 INSERT INTO LAWYER_EXPERTISE (user_id, field_of_expertise)
 SELECT user_id, 'Family Law' FROM `USER` WHERE email = 'harvey.specter@ashfordlegal.test';
 
--- Every lawyer typed 'General Attorney' goes into GENERAL_ATTORNEY and nowhere else.
-INSERT INTO GENERAL_ATTORNEY (user_id, max_case_load)
-SELECT user_id, 5 FROM LAWYER WHERE lawyer_type = 'General Attorney';
+-- Mike and Rachel are General Attorneys.
+INSERT INTO GENERAL_ATTORNEY (user_id, desk_number)
+SELECT user_id, 'D-101' FROM `USER` WHERE email = 'mike.ross@ashfordlegal.test';
+INSERT INTO GENERAL_ATTORNEY (user_id, desk_number)
+SELECT user_id, 'D-102' FROM `USER` WHERE email = 'rachel.zane@ashfordlegal.test';
 
--- Every lawyer typed 'Managing Partner' goes into MANAGING_PARTNER and nowhere else.
+-- Harvey is the Managing Partner.
 INSERT INTO MANAGING_PARTNER (user_id, appointed_date)
-SELECT user_id, '2020-01-15' FROM LAWYER WHERE lawyer_type = 'Managing Partner';
+SELECT user_id, '2020-01-15' FROM `USER` WHERE email = 'harvey.specter@ashfordlegal.test';
 
 -- ---------------------------------------------------------------------
--- 6. Cases and their invoices (same shape Feature 4 will create:
+-- 6. Cases and their invoices (same shape Feature 4 creates:
 --    invoice first with the fee snapshot, then the case pointing at it).
 --    Invoice ids 1-3 are fixed so the cases can reference them; the
 --    database was just created, so the ids are free.
@@ -278,85 +279,85 @@ FROM `USER` c WHERE c.email = 'charles.forstman@forstmancapital.test';
 
 -- Verified payments for the four Paid invoices (admin_id = the admin, verified_at set).
 -- Invoice 4 -> payment 1, invoice 6 -> 2, invoice 7 -> 3, invoice 8 -> 4.
-INSERT INTO PAYMENT (payment_id, amount, paid_at, method, invoice_id, admin_id, verified_at)
-SELECT 1, i.amount, '2026-11-11 10:00:00', 'Bank transfer', i.invoice_id, a.user_id, '2026-11-11 10:30:00'
+INSERT INTO PAYMENT (payment_id, amount, paid_at, method, invoice_id, admin_id, verified_at, client_id)
+SELECT 1, i.amount, '2026-11-11 10:00:00', 'Bank transfer', i.invoice_id, a.user_id, '2026-11-11 10:30:00',
+       COALESCE((SELECT client_id FROM `CASE` WHERE invoice_id = i.invoice_id),
+                (SELECT client_id FROM DOC_REVIEW WHERE invoice_id = i.invoice_id))
 FROM INVOICE i, ADMIN a WHERE i.invoice_id = 4;
 
-INSERT INTO PAYMENT (payment_id, amount, paid_at, method, invoice_id, admin_id, verified_at)
-SELECT 2, i.amount, '2026-12-07 09:45:00', 'Card', i.invoice_id, a.user_id, '2026-12-07 10:00:00'
+INSERT INTO PAYMENT (payment_id, amount, paid_at, method, invoice_id, admin_id, verified_at, client_id)
+SELECT 2, i.amount, '2026-12-07 09:45:00', 'Card', i.invoice_id, a.user_id, '2026-12-07 10:00:00',
+       COALESCE((SELECT client_id FROM `CASE` WHERE invoice_id = i.invoice_id),
+                (SELECT client_id FROM DOC_REVIEW WHERE invoice_id = i.invoice_id))
 FROM INVOICE i, ADMIN a WHERE i.invoice_id = 6;
 
-INSERT INTO PAYMENT (payment_id, amount, paid_at, method, invoice_id, admin_id, verified_at)
-SELECT 3, i.amount, '2026-12-08 14:30:00', 'Card', i.invoice_id, a.user_id, '2026-12-08 15:00:00'
+INSERT INTO PAYMENT (payment_id, amount, paid_at, method, invoice_id, admin_id, verified_at, client_id)
+SELECT 3, i.amount, '2026-12-08 14:30:00', 'Card', i.invoice_id, a.user_id, '2026-12-08 15:00:00',
+       COALESCE((SELECT client_id FROM `CASE` WHERE invoice_id = i.invoice_id),
+                (SELECT client_id FROM DOC_REVIEW WHERE invoice_id = i.invoice_id))
 FROM INVOICE i, ADMIN a WHERE i.invoice_id = 7;
 
-INSERT INTO PAYMENT (payment_id, amount, paid_at, method, invoice_id, admin_id, verified_at)
-SELECT 4, i.amount, '2026-12-01 11:15:00', 'Bank transfer', i.invoice_id, a.user_id, '2026-12-01 12:00:00'
+INSERT INTO PAYMENT (payment_id, amount, paid_at, method, invoice_id, admin_id, verified_at, client_id)
+SELECT 4, i.amount, '2026-12-01 11:15:00', 'Bank transfer', i.invoice_id, a.user_id, '2026-12-01 12:00:00',
+       COALESCE((SELECT client_id FROM `CASE` WHERE invoice_id = i.invoice_id),
+                (SELECT client_id FROM DOC_REVIEW WHERE invoice_id = i.invoice_id))
 FROM INVOICE i, ADMIN a WHERE i.invoice_id = 8;
 
 -- One UNVERIFIED payment: Walter paid case invoice 2 (Trademark infringement claim)
 -- in the app. admin_id and verified_at are NULL and the invoice stays Due until an
 -- Admin verifies it. Invoice 9 is deliberately NOT used: it stays unpaid for the live demo.
-INSERT INTO PAYMENT (payment_id, amount, paid_at, method, invoice_id, admin_id, verified_at)
-SELECT 5, i.amount, '2026-12-09 15:20:00', 'Card', i.invoice_id, NULL, NULL
+INSERT INTO PAYMENT (payment_id, amount, paid_at, method, invoice_id, admin_id, verified_at, client_id)
+SELECT 5, i.amount, '2026-12-09 15:20:00', 'Card', i.invoice_id, NULL, NULL,
+       COALESCE((SELECT client_id FROM `CASE` WHERE invoice_id = i.invoice_id),
+                (SELECT client_id FROM DOC_REVIEW WHERE invoice_id = i.invoice_id))
 FROM INVOICE i WHERE i.invoice_id = 2;
-
--- Who paid (M:N). Payment 4 is a JOINT payment by both clients; payment 5 is Walter's alone.
-INSERT INTO MAKES (client_id, payment_id)
-SELECT user_id, 1 FROM `USER` WHERE email = 'charles.forstman@forstmancapital.test';
-INSERT INTO MAKES (client_id, payment_id)
-SELECT user_id, 2 FROM `USER` WHERE email = 'walter.gillis@gillisindustries.test';
-INSERT INTO MAKES (client_id, payment_id)
-SELECT user_id, 3 FROM `USER` WHERE email = 'charles.forstman@forstmancapital.test';
-INSERT INTO MAKES (client_id, payment_id)
-SELECT user_id, 4 FROM `USER` WHERE email IN ('walter.gillis@gillisindustries.test', 'charles.forstman@forstmancapital.test');
-INSERT INTO MAKES (client_id, payment_id)
-SELECT user_id, 5 FROM `USER` WHERE email = 'walter.gillis@gillisindustries.test';
 
 -- Feedback on the Done case only.
 INSERT INTO FEEDBACK (rating, `comment`, given_at, case_id)
 SELECT 5, 'Clear communication and a fast settlement.', '2026-12-09 12:00:00', case_id
 FROM `CASE` WHERE title = 'Regulatory compliance defence';
 
--- Consultations (free). No overlaps for the same lawyer; the two Mike
--- slots on 14 December touch (11:00) but do not overlap.
+-- Consultations (free). Dates are counted from the day you load this file: four on
+-- the next three working days (Sunday to Thursday) and one about a week ago.
+-- No overlaps for the same lawyer; Mike's two slots touch (11:00) but do not overlap.
 INSERT INTO CONSULTATION (consult_date, start_time, end_time, client_id, lawyer_id)
-SELECT '2026-12-14', '10:00:00', '11:00:00', c.user_id, l.user_id
+SELECT CURDATE() + INTERVAL (CASE DAYOFWEEK(CURDATE()) WHEN 5 THEN 3 WHEN 6 THEN 2 ELSE 1 END) DAY, '10:00:00', '11:00:00', c.user_id, l.user_id
 FROM `USER` c, `USER` l
 WHERE c.email = 'walter.gillis@gillisindustries.test' AND l.email = 'mike.ross@ashfordlegal.test';
 
 INSERT INTO CONSULTATION (consult_date, start_time, end_time, client_id, lawyer_id)
-SELECT '2026-12-14', '11:00:00', '12:00:00', c.user_id, l.user_id
+SELECT CURDATE() + INTERVAL (CASE DAYOFWEEK(CURDATE()) WHEN 5 THEN 3 WHEN 6 THEN 2 ELSE 1 END) DAY, '11:00:00', '12:00:00', c.user_id, l.user_id
 FROM `USER` c, `USER` l
 WHERE c.email = 'charles.forstman@forstmancapital.test' AND l.email = 'mike.ross@ashfordlegal.test';
 
 INSERT INTO CONSULTATION (consult_date, start_time, end_time, client_id, lawyer_id)
-SELECT '2026-12-15', '14:00:00', '15:00:00', c.user_id, l.user_id
+SELECT CURDATE() + INTERVAL (CASE DAYOFWEEK(CURDATE()) WHEN 4 THEN 4 WHEN 5 THEN 4 WHEN 6 THEN 3 ELSE 2 END) DAY, '14:00:00', '15:00:00', c.user_id, l.user_id
 FROM `USER` c, `USER` l
 WHERE c.email = 'charles.forstman@forstmancapital.test' AND l.email = 'rachel.zane@ashfordlegal.test';
 
 INSERT INTO CONSULTATION (consult_date, start_time, end_time, client_id, lawyer_id)
-SELECT '2026-12-16', '09:00:00', '09:30:00', c.user_id, l.user_id
+SELECT CURDATE() + INTERVAL (CASE DAYOFWEEK(CURDATE()) WHEN 3 THEN 5 WHEN 4 THEN 5 WHEN 5 THEN 5 WHEN 6 THEN 4 ELSE 3 END) DAY, '09:00:00', '09:30:00', c.user_id, l.user_id
 FROM `USER` c, `USER` l
 WHERE c.email = 'walter.gillis@gillisindustries.test' AND l.email = 'harvey.specter@ashfordlegal.test';
 
 INSERT INTO CONSULTATION (consult_date, start_time, end_time, client_id, lawyer_id)
-SELECT '2026-12-08', '15:00:00', '16:00:00', c.user_id, l.user_id
+SELECT CURDATE() - INTERVAL (CASE DAYOFWEEK(CURDATE()) WHEN 6 THEN 8 WHEN 7 THEN 9 ELSE 7 END) DAY, '15:00:00', '16:00:00', c.user_id, l.user_id
 FROM `USER` c, `USER` l
 WHERE c.email = 'walter.gillis@gillisindustries.test' AND l.email = 'rachel.zane@ashfordlegal.test';
 
 -- Leave requests: one of each status, so Feature 9 has a Pending one to decide.
+-- The Pending one starts two weeks from today; the other two are in the past.
 INSERT INTO LEAVE_REQUEST (leave_id, start_date, end_date, status, attorney_id, partner_id)
-SELECT 1, '2026-12-22', '2026-12-28', 'Pending', ga.user_id, NULL
+SELECT 1, CURDATE() + INTERVAL 14 DAY, CURDATE() + INTERVAL 20 DAY, 'Pending', ga.user_id, NULL
 FROM `USER` ga WHERE ga.email = 'mike.ross@ashfordlegal.test';
 
 INSERT INTO LEAVE_REQUEST (leave_id, start_date, end_date, status, attorney_id, partner_id)
-SELECT 2, '2026-12-18', '2026-12-19', 'Approved', ga.user_id, mp.user_id
+SELECT 2, CURDATE() - INTERVAL 13 DAY, CURDATE() - INTERVAL 12 DAY, 'Approved', ga.user_id, mp.user_id
 FROM `USER` ga, `USER` mp
 WHERE ga.email = 'rachel.zane@ashfordlegal.test' AND mp.email = 'harvey.specter@ashfordlegal.test';
 
 INSERT INTO LEAVE_REQUEST (leave_id, start_date, end_date, status, attorney_id, partner_id)
-SELECT 3, '2026-11-24', '2026-11-25', 'Rejected', ga.user_id, mp.user_id
+SELECT 3, CURDATE() - INTERVAL 37 DAY, CURDATE() - INTERVAL 36 DAY, 'Rejected', ga.user_id, mp.user_id
 FROM `USER` ga, `USER` mp
 WHERE ga.email = 'mike.ross@ashfordlegal.test' AND mp.email = 'harvey.specter@ashfordlegal.test';
 
@@ -374,77 +375,65 @@ COMMIT;
 
 
 -- =====================================================================
--- VERIFICATION: lawyer_type must match the subtype table, and the demo
--- data must follow the business rules (checks 5-18).
+-- VERIFICATION: the subclass tables must be consistent, and the demo
+-- data must follow the business rules.
 -- Each query below must return ZERO rows ("Empty set").
 -- =====================================================================
 
--- Check 1: a row in GENERAL_ATTORNEY whose lawyer_type is not 'General Attorney'.
-SELECT ga.user_id, l.lawyer_type
-FROM GENERAL_ATTORNEY ga
-JOIN LAWYER l ON l.user_id = ga.user_id
-WHERE l.lawyer_type <> 'General Attorney';
-
--- Check 2: a row in MANAGING_PARTNER whose lawyer_type is not 'Managing Partner'.
-SELECT mp.user_id, l.lawyer_type
-FROM MANAGING_PARTNER mp
-JOIN LAWYER l ON l.user_id = mp.user_id
-WHERE l.lawyer_type <> 'Managing Partner';
-
--- Check 3: a lawyer who is in BOTH subtype tables.
+-- Check 1: a lawyer who is in BOTH subtype tables.
 SELECT ga.user_id
 FROM GENERAL_ATTORNEY ga
 JOIN MANAGING_PARTNER mp ON mp.user_id = ga.user_id;
 
--- Check 4: a lawyer who is in NEITHER subtype table.
-SELECT l.user_id, l.lawyer_type
+-- Check 2: a lawyer who is in NEITHER subtype table.
+SELECT l.user_id
 FROM LAWYER l
 WHERE l.user_id NOT IN (SELECT user_id FROM GENERAL_ATTORNEY)
   AND l.user_id NOT IN (SELECT user_id FROM MANAGING_PARTNER);
 
--- Check 5: an Ongoing or Done case missing its attorney, partner or assigned date.
+-- Check 3: an Ongoing or Done case missing its attorney, partner or assigned date.
 SELECT case_id, status FROM `CASE`
-WHERE status <> 'Pending'
+WHERE status IN ('Ongoing', 'Done')
   AND (attorney_id IS NULL OR partner_id IS NULL OR assigned_date IS NULL);
 
--- Check 6: a Pending case that already has an attorney, partner or assigned date.
+-- Check 4: a Pending case that already has an attorney, partner or assigned date.
 SELECT case_id FROM `CASE`
 WHERE status = 'Pending'
   AND (attorney_id IS NOT NULL OR partner_id IS NOT NULL OR assigned_date IS NOT NULL);
 
--- Check 7: a payment must be verified exactly when its invoice is Paid, and its amount
--- must equal the invoice amount. Returns a payment that is verified (admin_id set) while
--- its invoice is not Paid, or unverified (admin_id NULL) while its invoice is not Due,
+-- Check 5: a verified payment belongs to a Paid invoice (Refunded once a paid case is
+-- declined), and its amount must equal the invoice amount. Returns a payment that is
+-- verified (admin_id set) otherwise, or unverified (admin_id NULL) while its invoice is not Due,
 -- or whose admin_id and verified_at are not both NULL / both set.
 SELECT p.payment_id FROM PAYMENT p
 JOIN INVOICE i ON i.invoice_id = p.invoice_id
 WHERE p.amount <> i.amount
-   OR (p.admin_id IS NOT NULL AND i.status <> 'Paid')
+   OR (p.admin_id IS NOT NULL AND i.status NOT IN ('Paid', 'Refunded'))
    OR (p.admin_id IS NULL     AND i.status <> 'Due')
    OR (p.admin_id IS NULL) <> (p.verified_at IS NULL);
 
--- Check 8: a Paid invoice with no payment.
+-- Check 6: a Paid invoice with no payment.
 SELECT i.invoice_id FROM INVOICE i
 LEFT JOIN PAYMENT p ON p.invoice_id = i.invoice_id
 WHERE i.status = 'Paid' AND p.payment_id IS NULL;
 
--- Check 9: a payment with no paying client.
+-- Check 7: a payment whose client is not the client being billed.
 SELECT p.payment_id FROM PAYMENT p
-LEFT JOIN MAKES m ON m.payment_id = p.payment_id
-WHERE m.client_id IS NULL;
+WHERE p.client_id <> COALESCE((SELECT client_id FROM `CASE` WHERE invoice_id = p.invoice_id),
+                              (SELECT client_id FROM DOC_REVIEW WHERE invoice_id = p.invoice_id));
 
--- Check 10: feedback on a case that is not Done.
+-- Check 8: feedback on a case that is not Done.
 SELECT f.feedback_id FROM FEEDBACK f
 JOIN `CASE` c ON c.case_id = f.case_id
 WHERE c.status <> 'Done';
 
--- Check 11: a doc review whose status does not match its attorney, feedback and completion.
+-- Check 9: a doc review whose status does not match its attorney, feedback and completion.
 SELECT review_id, status FROM DOC_REVIEW
 WHERE (status = 'Pending'   AND (attorney_id IS NOT NULL OR feedback IS NOT NULL OR completed_at IS NOT NULL))
    OR (status = 'In Review' AND (attorney_id IS NULL OR completed_at IS NOT NULL))
    OR (status = 'Completed' AND (attorney_id IS NULL OR feedback IS NULL OR completed_at IS NULL));
 
--- Check 12: overlapping consultations for the same lawyer.
+-- Check 10: overlapping consultations for the same lawyer.
 SELECT a.consultation_id, b.consultation_id AS overlaps_with
 FROM CONSULTATION a
 JOIN CONSULTATION b
@@ -452,37 +441,35 @@ JOIN CONSULTATION b
  AND a.consultation_id < b.consultation_id
  AND a.start_time < b.end_time AND b.start_time < a.end_time;
 
--- Check 13: a decided leave request with no partner, or a Pending one with a partner.
+-- Check 11: a decided leave request with no partner, or a Pending one with a partner.
 SELECT leave_id, status FROM LEAVE_REQUEST
 WHERE (status = 'Pending' AND partner_id IS NOT NULL)
    OR (status <> 'Pending' AND partner_id IS NULL);
 
--- Check 14: a user whose role does not match the subtype table they are in
--- (or who is in no subtype table at all).
-SELECT u.user_id, u.role
+-- Check 12: a user who is in no subclass table (USER_ROLE has no row for them).
+SELECT u.user_id
 FROM `USER` u
-WHERE (u.role = 'admin'  AND u.user_id NOT IN (SELECT user_id FROM ADMIN))
-   OR (u.role = 'client' AND u.user_id NOT IN (SELECT user_id FROM CLIENT))
-   OR (u.role = 'lawyer' AND u.user_id NOT IN (SELECT user_id FROM LAWYER));
+LEFT JOIN USER_ROLE r ON r.user_id = u.user_id
+WHERE r.user_id IS NULL;
 
--- Check 15: a user who is in more than one of ADMIN, CLIENT, LAWYER.
+-- Check 13: a user who is in more than one of ADMIN, CLIENT, LAWYER.
 SELECT u.user_id
 FROM `USER` u
 WHERE (u.user_id IN (SELECT user_id FROM ADMIN))
     + (u.user_id IN (SELECT user_id FROM CLIENT))
     + (u.user_id IN (SELECT user_id FROM LAWYER)) > 1;
 
--- Check 16: an invoice used by both a case and a doc review.
+-- Check 14: an invoice used by both a case and a doc review.
 SELECT c.invoice_id
 FROM `CASE` c
 JOIN DOC_REVIEW d ON d.invoice_id = c.invoice_id;
 
--- Check 17: a doc review that left Pending while its invoice is not Paid.
+-- Check 15: a doc review that left Pending while its invoice is not Paid.
 SELECT d.review_id, d.status
 FROM DOC_REVIEW d
 JOIN INVOICE i ON i.invoice_id = d.invoice_id
 WHERE d.status <> 'Pending' AND i.status <> 'Paid';
 
--- Check 18: a doc review whose stored file is not a PDF (a PDF starts with %PDF-).
+-- Check 16: a doc review whose stored file is not a PDF (a PDF starts with %PDF-).
 SELECT review_id, document_name FROM DOC_REVIEW
 WHERE LEFT(document_data, 5) <> '%PDF-';

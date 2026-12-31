@@ -28,8 +28,8 @@ DEMO_EMAILS = [
 
 SEED_PATH = Path(__file__).parent / "sql" / "seed.sql"
 
-# Matches the USER rows in seed.sql:  ('Name', 'email', 'role', 'hash')
-USER_ROW = re.compile(r"'([^']+@[^']+)',\s*'(?:admin|client|lawyer)',\s*'([^']+)'")
+# Matches the USER rows in seed.sql:  ('Name', 'email', 'hash')
+USER_ROW = re.compile(r"'([^']+@[^']+)',\s*'((?:scrypt|pbkdf2):[^']+)'")
 
 
 def generate_all():

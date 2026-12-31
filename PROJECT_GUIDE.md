@@ -33,7 +33,7 @@ app.py  ->  security.verify_csrf()  ->  access.drop_removed_account()
 routes/<area>.py   (role decorator checks who you are, then the function runs)
    |  raw SQL through db.get_connection()
    v
-MySQL database ashford_legal (18 tables)
+MySQL database ashford_legal (17 tables, 1 view)
    |  rows
    v
 templates/<area>/<page>.html  (Jinja fills in the rows)
@@ -61,6 +61,7 @@ Every other button follows the same pattern. Redirecting after a POST stops a pa
 - **Blueprint:** each file in `routes/` is a group of URLs with a prefix (`bp = Blueprint(...)`). `app.py` registers them all.
 - **Decorator:** `@bp.route(...)` connects a URL to a function. `@client_required` under it blocks other roles.
 - **session:** a signed cookie holding `user_id`, `role`, `lawyer_type`, `user_name` and the CSRF token.
+- **role and lawyer_type:** not stored in any table. The `USER_ROLE` view derives them from the subclass tables, and login copies them into the session.
 - **url_for('partner.cases'):** builds a URL from "blueprint.function".
 - **flash():** a one-time message shown on the next page.
 
@@ -98,9 +99,8 @@ Every other button follows the same pattern. Redirecting after a POST stops a pa
 | `templates/error.html`, `login.html` | Error page and sign-in page |
 | `static/css/style.css` | All styling, light and dark themes |
 | `static/js/app.js`, `theme.js` | Menu, sidebar, message close, dark mode |
-| `sql/schema.sql` | Drops and creates the database (18 tables) |
-| `sql/seed.sql` | Demo data, followed by 18 verification queries |
-| `sql/upgrade.sql` | Updates an older database without erasing data |
+| `sql/schema.sql` | Drops and creates the database (17 tables) |
+| `sql/seed.sql` | Demo data, followed by 16 verification queries |
 | `tests/` | Automated tests |
 | `docs/design/` | EER and schema diagrams (.png and .drawio), feature map |
 | `README.md`, `VIVA.md` | Setup and demo script; every query with a short explanation |
@@ -139,9 +139,9 @@ Keeps failed attempts in memory per (email, IP). `is_locked`, `record_failure`, 
 | USER | Login data for everyone | email is UNIQUE; only the password hash is stored |
 | ADMIN | Admins | office_extension |
 | CLIENT | Client companies | company name, address, phone |
-| LAWYER | All lawyers | lawyer_type, monthly_salary |
+| LAWYER | All lawyers | monthly_salary, registration_number (unique) |
 | LAWYER_EXPERTISE | Fields of expertise | multivalued attribute; key (user_id, field) |
-| GENERAL_ATTORNEY | Subtype of LAWYER | max_case_load (stored and shown; assigning does not enforce it) |
+| GENERAL_ATTORNEY | Subtype of LAWYER | desk_number (unique) |
 | MANAGING_PARTNER | Subtype of LAWYER | appointed_date |
 | CASE_TYPE | Kinds of case and fee | type_name UNIQUE |
 | INVOICE | One bill | Due, Paid, Cancelled, Refunded |
@@ -151,7 +151,6 @@ Keeps failed attempts in memory per (email, IP). `is_locked`, `record_failure`, 
 | CONSULTATION | A booked slot | client, lawyer, date, start, end |
 | FEEDBACK | Client rating of a case | rating 1 to 5; one per case |
 | PAYMENT | Payment of one invoice | admin_id NULL until verified |
-| MAKES | Which clients made a payment | many-to-many |
 | LEAVE_REQUEST | A leave application | Pending, Approved, Rejected |
 | LEAVE_REASONS | Reasons for leave | multivalued attribute |
 
@@ -178,7 +177,7 @@ Keeps failed attempts in memory per (email, IP). `is_locked`, `record_failure`, 
 
 ### Feature 2: Lawyer directory (Admin)
 - **Page:** `/admin/lawyers` · `templates/admin/lawyers.html`
-- **Code:** `routes/admin.py`: `lawyers`, `delete_lawyer`, `SUBTYPE_INSERT`, `DEFAULT_CASE_LOAD`
+- **Code:** `routes/admin.py`: `lawyers`, `delete_lawyer`, `SUBTYPE_INSERT`
 - **Buttons:** Add lawyer, Remove
 - **SQL (one transaction):** USER, then LAWYER, then the subtype table, then one LAWYER_EXPERTISE row per field
 - **Rules:** removal only if the lawyer has no cases, reviews, consultations or leave; child rows are deleted first.
@@ -247,7 +246,7 @@ Keeps failed attempts in memory per (email, IP). `is_locked`, `record_failure`, 
 - **Pages:** `/payments/due`, `/payments/admin`, `/payments/admin/<invoice_id>/record` · `templates/payments/`
 - **Code:** `routes/payments.py`: `client_due`, `pay`, `admin_list`, `admin_verify`, `admin_reject`, `admin_record`, `_form_data`
 - **Buttons:** Pay now, Verify, Reject, Record offline payment, Record verified payment
-- **Flow:** `pay` inserts PAYMENT (unverified) and MAKES; the invoice stays Due. `admin_verify` sets admin_id and verified_at and marks the invoice Paid. `admin_reject` deletes MAKES then PAYMENT. The payment is simulated: no card details exist.
+- **Flow:** `pay` inserts PAYMENT (unverified, with the client's id); the invoice stays Due. `admin_verify` sets admin_id and verified_at and marks the invoice Paid. `admin_reject` deletes the PAYMENT. The payment is simulated: no card details exist.
 
 ### Feature 13: Client feedback
 - **Client:** `/cases/<id>/feedback` · `routes/cases.py`: `feedback` · button Send feedback · only a Done case of their own, once, rating 1 to 5 with a comment
@@ -371,10 +370,10 @@ Line numbers are for the code as it is now.
 | `parse_money` (29) | (helper) |  |  | A positive amount with at most 2 decimals that fits DECIMAL(10,2), else None. |
 | `case_types` (43) | `/admin/case-types` | GET | Admin | List every case type with its fee and how many cases use it. |
 | `save_case_type` (63) | `/admin/case-types/save` | POST | Admin | Create a type (no type_id) or change the name and fee of an existing one. |
-| `delete_case_type` (99) | `/admin/case-types/<int:type_id>/delete` | POST | Admin | Delete a type, unless any case uses it. |
-| `lawyers` (126) | `/admin/lawyers` | GET, POST | Admin | List lawyers (GET) or add one in a single transaction (POST). |
-| `delete_lawyer` (219) | `/admin/lawyers/<int:user_id>/delete` | POST | Admin | Remove a lawyer who has no history: child rows first, then LAWYER and USER. |
-| `clients` (267) | `/admin/clients` | GET, POST | Admin | List clients (GET) or register one: USER + CLIENT in one transaction (POST). |
+| `delete_case_type` (104) | `/admin/case-types/<int:type_id>/delete` | POST | Admin | Delete a type, unless any case uses it. |
+| `lawyers` (131) | `/admin/lawyers` | GET, POST | Admin | List lawyers (GET) or add one in a single transaction (POST). |
+| `delete_lawyer` (247) | `/admin/lawyers/<int:user_id>/delete` | POST | Admin | Remove a lawyer who has no history: child rows first, then LAWYER and USER. |
+| `clients` (295) | `/admin/clients` | GET, POST | Admin | List clients (GET) or register one: USER + CLIENT in one transaction (POST). |
 
 ### `routes/attorney.py`
 
@@ -385,9 +384,9 @@ Line numbers are for the code as it is now.
 | `review` (69) | `/attorney/reviews/<int:review_id>` | GET | Attorney | Show one review: a paid Pending one (to decide) or one this attorney took. |
 | `document` (102) | `/attorney/reviews/<int:review_id>/document` | GET | Attorney | Download the client's PDF. Same visibility rule as the review page. |
 | `accept` (129) | `/attorney/reviews/<int:review_id>/accept` | POST | Attorney | Accept a paid Pending review: it becomes In Review and is assigned to this attorney. |
-| `complete` (165) | `/attorney/reviews/<int:review_id>/complete` | POST | Attorney | Submit feedback: the review becomes Completed with feedback and completion time. |
-| `mark_done` (207) | `/attorney/cases/<int:case_id>/done` | POST | Attorney | Mark one of the logged-in attorney's Ongoing cases as Done. |
-| `leave` (238) | `/attorney/leave` | GET, POST | Attorney | Feature 8: apply for leave and see my own requests. |
+| `complete` (179) | `/attorney/reviews/<int:review_id>/complete` | POST | Attorney | Submit feedback: the review becomes Completed with feedback and completion time. |
+| `mark_done` (221) | `/attorney/cases/<int:case_id>/done` | POST | Attorney | Mark one of the logged-in attorney's Ongoing cases as Done. |
+| `leave` (252) | `/attorney/leave` | GET, POST | Attorney | Feature 8: apply for leave and see my own requests. |
 
 ### `routes/auth.py`
 
@@ -395,7 +394,7 @@ Line numbers are for the code as it is now.
 |---|---|---|---|---|
 | `index` (18) | `/` | GET | Anyone | Send logged-in users to their home page and everyone else to the login page. |
 | `login` (28) | `/login` | GET, POST | Anyone | Show the login form (GET) or check email + password (POST). |
-| `logout` (90) | `/logout` | POST | Anyone | End the session. POST only, and protected by the CSRF check. |
+| `logout` (91) | `/logout` | POST | Anyone | End the session. POST only, and protected by the CSRF check. |
 
 ### `routes/cases.py`
 
@@ -450,23 +449,23 @@ Line numbers are for the code as it is now.
 | `reassign_case` (69) | (helper) |  |  | Move one Ongoing case to another free General Attorney. True if it moved. |
 | `reassign` (92) | `/partner/cases/<int:case_id>/reassign` | POST | Partner | The Managing Partner moves an Ongoing case to another attorney at any time. |
 | `decline` (118) | `/partner/cases/<int:case_id>/decline` | POST | Partner | Decline a Pending case with a reason, and settle its invoice. |
-| `cases` (163) | `/partner/cases` | GET | Partner | List Pending cases with a dropdown of General Attorneys. |
-| `assign` (214) | `/partner/cases/<int:case_id>/assign` | POST | Partner | Assign a Pending case to a General Attorney. |
-| `feedback` (255) | `/partner/feedback` | GET | Partner | Feature 13: client feedback per attorney, visible to the Managing Partner only. |
-| `leave` (295) | `/partner/leave` | GET | Partner | Feature 9: the Pending leave requests. |
-| `decide_leave` (338) | `/partner/leave/<int:leave_id>/decide` | POST | Partner | Feature 9: approve or reject one Pending request. |
+| `cases` (164) | `/partner/cases` | GET | Partner | List Pending cases with a dropdown of General Attorneys. |
+| `assign` (215) | `/partner/cases/<int:case_id>/assign` | POST | Partner | Assign a Pending case to a General Attorney. |
+| `feedback` (256) | `/partner/feedback` | GET | Partner | Feature 13: client feedback per attorney, visible to the Managing Partner only. |
+| `leave` (296) | `/partner/leave` | GET | Partner | Feature 9: the Pending leave requests. |
+| `decide_leave` (339) | `/partner/leave/<int:leave_id>/decide` | POST | Partner | Feature 9: approve or reject one Pending request. |
 
 ### `routes/payments.py`
 
 | Function (line) | URL | Method | Who | What it does |
 |---|---|---|---|---|
 | `client_due` (46) | `/payments/due` | GET | Client | The logged-in client's own Due invoices (cases and doc reviews) with payment state. |
-| `pay` (80) | `/payments/pay/<int:invoice_id>` | POST | Client | Simulated payment: save an unverified PAYMENT and the client's MAKES row, in one transaction. |
-| `admin_list` (150) | `/payments/admin` | GET | Admin | Payments awaiting verification, and Due invoices nobody has paid yet. |
-| `admin_verify` (215) | `/payments/admin/<int:payment_id>/verify` | POST | Admin | Verify an unverified payment and mark its invoice Paid, in one transaction. |
-| `admin_reject` (270) | `/payments/admin/<int:payment_id>/reject` | POST | Admin | Reject an unverified payment: delete its MAKES rows and the payment, so the client can pay again. |
-| `_form_data` (316) | (helper) |  |  | Load the invoice (with what it is for and any payment) and every client, for the record form. |
-| `admin_record` (353) | `/payments/admin/<int:invoice_id>/record` | GET, POST | Admin | Fallback: record an offline payment, already verified (GET shows the form, POST saves). |
+| `pay` (80) | `/payments/pay/<int:invoice_id>` | POST | Client | Simulated payment: save an unverified PAYMENT for this client, in one transaction. |
+| `admin_list` (144) | `/payments/admin` | GET | Admin | Payments awaiting verification, and Due invoices nobody has paid yet. |
+| `admin_verify` (195) | `/payments/admin/<int:payment_id>/verify` | POST | Admin | Verify an unverified payment and mark its invoice Paid, in one transaction. |
+| `admin_reject` (259) | `/payments/admin/<int:payment_id>/reject` | POST | Admin | Reject an unverified payment: delete it, so the client can pay again. |
+| `_form_data` (312) | (helper) |  |  | Load the invoice (with what it is for and any payment) and every client, for the record form. |
+| `admin_record` (341) | `/payments/admin/<int:invoice_id>/record` | GET, POST | Admin | Fallback: record an offline payment, already verified (GET shows the form, POST saves). |
 
 ---
 
@@ -530,7 +529,7 @@ Run `python -m unittest discover -s tests`. They use a temporary SQLite copy of 
 | Decline reasons | `DECLINE_REASONS` in `routes/partner.py` |
 | Colours | variables at the top of `static/css/style.css` |
 | A new page | add a route function, a template, a link in `base.html` |
-| A new column | `schema.sql`, `upgrade.sql`, `seed.sql`, the queries, the diagrams |
+| A new column | `schema.sql`, `seed.sql`, the queries, the diagrams |
 
 Practice task: change which days are closed by editing `OFF_DAYS`, run the app, then undo it.
 
@@ -554,7 +553,7 @@ Practice task: change which days are closed by editing `OFF_DAYS`, run the app, 
 
 **Why is `PAYMENT.admin_id` nullable?** The client pays first; an Admin verifies later.
 
-**Why is there a MAKES table?** One payment can come from several clients.
+**Why is `client_id` in PAYMENT?** `makes` is 1:N: a client makes many payments and each payment is made by exactly one client, so the foreign key goes on the N side. It is NOT NULL because PAYMENT participates totally.
 
 **Where are PDFs kept?** In the database as LONGBLOB, so file and records save together.
 
@@ -578,7 +577,6 @@ Say these yourself if asked; it shows you understand the system.
 - After cases are reassigned, the "On leave" badge does not appear on the partner's case page (it does on Consultations).
 - The partner does not see attorneys' expertise when assigning.
 - Lawyer and client details cannot be edited, only added (lawyers can be removed).
-- Max case load is recorded but not enforced when assigning.
 - Payments and refunds are simulated; there is no email.
 - The login lock is forgotten when the app restarts.
 
@@ -588,7 +586,7 @@ Say these yourself if asked; it shows you understand the system.
 
 | Day | Study | Check yourself |
 |---|---|---|
-| 1 | Sections 1 to 5, `schema.sql` | Draw the 18 tables and links from memory |
+| 1 | Sections 1 to 5, `schema.sql` | Draw the 17 tables and links from memory |
 | 2 | `app.py`, `access.py`, `security.py`, `auth.py` | Explain one click end to end |
 | 3 | Features 1 to 5 | Explain each transaction |
 | 4 | Features 6 to 9 | Explain guarded updates and locks |

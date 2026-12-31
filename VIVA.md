@@ -65,19 +65,19 @@ SELECT user_id FROM `USER` WHERE email = %s
 Step 1: the USER row (supertype), storing only the password hash.
 
 ```sql
-INSERT INTO `USER` (name, email, role, password_hash) VALUES (%s, %s, 'lawyer', %s)
+INSERT INTO `USER` (name, email, password_hash) VALUES (%s, %s, %s)
 ```
 
 Step 2: the LAWYER row, sharing the same user_id.
 
 ```sql
-INSERT INTO LAWYER (user_id, lawyer_type, monthly_salary) VALUES (%s, %s, %s)
+INSERT INTO LAWYER (user_id, monthly_salary, registration_number) VALUES (%s, %s, %s)
 ```
 
-Step 3: the one subtype table that matches lawyer_type.
+Step 3: the one subtype table for the chosen type.
 
 ```sql
-INSERT INTO GENERAL_ATTORNEY (user_id, max_case_load) VALUES (%s, %s)
+INSERT INTO GENERAL_ATTORNEY (user_id, desk_number) VALUES (%s, %s)
 -- or INSERT INTO MANAGING_PARTNER (user_id, appointed_date) VALUES (%s, CURDATE())
 ```
 
@@ -90,7 +90,7 @@ INSERT INTO LAWYER_EXPERTISE (user_id, field_of_expertise) VALUES (%s, %s)
 Every lawyer with name, email, type and salary (this page is Admin only).
 
 ```sql
-SELECT l.user_id, u.name, u.email, l.lawyer_type, l.monthly_salary, g.max_case_load, m.appointed_date FROM LAWYER l JOIN `USER` u ON u.user_id = l.user_id LEFT JOIN GENERAL_ATTORNEY g ON g.user_id = l.user_id LEFT JOIN MANAGING_PARTNER m ON m.user_id = l.user_id ORDER BY u.name
+SELECT l.user_id, u.name, u.email, r.lawyer_type, l.monthly_salary, l.registration_number, g.desk_number, m.appointed_date FROM LAWYER l JOIN `USER` u ON u.user_id = l.user_id JOIN USER_ROLE r ON r.user_id = l.user_id AND r.role = 'lawyer' LEFT JOIN GENERAL_ATTORNEY g ON g.user_id = l.user_id LEFT JOIN MANAGING_PARTNER m ON m.user_id = l.user_id ORDER BY u.name
 ```
 
 All expertise rows, grouped per lawyer below.
@@ -156,7 +156,7 @@ SELECT user_id FROM `USER` WHERE email = %s
 Step 1: the USER row, storing only the password hash.
 
 ```sql
-INSERT INTO `USER` (name, email, role, password_hash) VALUES (%s, %s, 'client', %s)
+INSERT INTO `USER` (name, email, password_hash) VALUES (%s, %s, %s)
 ```
 
 Step 2: the CLIENT row (subtype), sharing the same user_id.
@@ -603,7 +603,19 @@ WHERE d.review_id = %s
 ### `accept`
 Accept a paid Pending review: it becomes In Review and is assigned to this attorney.
 
-Atomic check-and-set: only a review that is STILL Pending and whose invoice is Paid (subquery) is taken, so two attorneys cannot both accept it. status and attorney_id change together, as the CHECK on DOC_REVIEW requires.
+Step 1: lock my own row (leave approval takes the same lock).
+
+```sql
+SELECT user_id FROM GENERAL_ATTORNEY WHERE user_id = %s FOR UPDATE
+```
+
+Step 2: an attorney on approved leave today cannot accept.
+
+```sql
+SELECT leave_id FROM LEAVE_REQUEST WHERE attorney_id = %s AND status = 'Approved' AND CURDATE() BETWEEN start_date AND end_date
+```
+
+Step 3, atomic check-and-set: only a review that is STILL Pending and whose invoice is Paid (subquery) is taken, so two attorneys cannot both accept it. status and attorney_id change together, as the CHECK on DOC_REVIEW requires.
 
 ```sql
 UPDATE DOC_REVIEW
@@ -812,7 +824,7 @@ ORDER BY i.issued_date, i.invoice_id
 ```
 
 ### `pay`
-Simulated payment: save an unverified PAYMENT and the client's MAKES row, in one transaction.
+Simulated payment: save an unverified PAYMENT for this client, in one transaction.
 
 Step 1: lock the invoice row (so a double click or two tabs cannot pay twice) and make sure it is THIS client's own invoice (a case or doc review of theirs).
 
@@ -835,13 +847,7 @@ SELECT payment_id FROM PAYMENT WHERE invoice_id = %s
 Step 3: save the payment as UNVERIFIED. The amount is copied from the invoice (never from the form); admin_id and verified_at stay NULL until an Admin verifies.
 
 ```sql
-INSERT INTO PAYMENT (amount, paid_at, method, invoice_id, admin_id, verified_at) VALUES (%s, NOW(), %s, %s, NULL, NULL)
-```
-
-Step 4: record who paid: the logged-in client (M:N table MAKES).
-
-```sql
-INSERT INTO MAKES (client_id, payment_id) VALUES (%s, %s)
+INSERT INTO PAYMENT (amount, paid_at, method, invoice_id, admin_id, verified_at, client_id) VALUES (%s, NOW(), %s, %s, NULL, NULL, %s)
 ```
 
 ### `admin_list`
@@ -851,8 +857,10 @@ Unverified payments (admin_id IS NULL), each with its invoice and what it is for
 
 ```sql
 SELECT p.payment_id, p.amount, p.method, p.paid_at,
-       i.invoice_id, x.kind, x.item
+       i.invoice_id, x.kind, x.item, u.name AS client_name, c.company_name
 FROM PAYMENT p
+JOIN CLIENT c ON c.user_id = p.client_id
+JOIN `USER` u ON u.user_id = p.client_id
 JOIN INVOICE i ON i.invoice_id = p.invoice_id
 JOIN (SELECT invoice_id, 'Case' AS kind, title AS item FROM `CASE`
       UNION ALL
@@ -860,17 +868,6 @@ JOIN (SELECT invoice_id, 'Case' AS kind, title AS item FROM `CASE`
   ON x.invoice_id = i.invoice_id
 WHERE p.admin_id IS NULL
 ORDER BY p.paid_at, p.payment_id
-```
-
-Who made each unverified payment (MAKES -> CLIENT -> USER, plus the company).
-
-```sql
-SELECT m.payment_id, u.name AS client_name, c.company_name
-FROM MAKES m
-JOIN CLIENT c ON c.user_id = m.client_id
-JOIN `USER` u ON u.user_id = m.client_id
-WHERE m.payment_id IN (SELECT payment_id FROM PAYMENT WHERE admin_id IS NULL)
-ORDER BY u.name
 ```
 
 Due invoices with NO payment at all (the client has not paid in the app), with the client each one belongs to. These can still be recorded offline by the Admin.
@@ -893,6 +890,16 @@ ORDER BY i.issued_date, i.invoice_id
 ### `admin_verify`
 Verify an unverified payment and mark its invoice Paid, in one transaction.
 
+Lock order is always invoice first, then payment (the same order as declining a case), so the two actions wait for each other instead of deadlocking.
+
+```sql
+SELECT invoice_id FROM PAYMENT WHERE payment_id = %s
+```
+
+```sql
+SELECT invoice_id FROM INVOICE WHERE invoice_id = %s FOR UPDATE
+```
+
 Step 1: lock the payment row and require that nobody verified or rejected it yet.
 
 ```sql
@@ -912,7 +919,17 @@ UPDATE INVOICE SET status = 'Paid' WHERE invoice_id = %s AND status = 'Due'
 ```
 
 ### `admin_reject`
-Reject an unverified payment: delete its MAKES rows and the payment, so the client can pay again.
+Reject an unverified payment: delete it, so the client can pay again.
+
+Lock order is always invoice first, then payment (the same order as declining a case), so the two actions wait for each other instead of deadlocking.
+
+```sql
+SELECT invoice_id FROM PAYMENT WHERE payment_id = %s
+```
+
+```sql
+SELECT invoice_id FROM INVOICE WHERE invoice_id = %s FOR UPDATE
+```
 
 Step 1: lock the payment row and require that it is still unverified.
 
@@ -920,42 +937,29 @@ Step 1: lock the payment row and require that it is still unverified.
 SELECT payment_id, invoice_id, admin_id FROM PAYMENT WHERE payment_id = %s FOR UPDATE
 ```
 
-Step 2: delete the child rows first (MAKES references PAYMENT).
-
-```sql
-DELETE FROM MAKES WHERE payment_id = %s
-```
-
-Step 3: delete the payment itself, only while it is still unverified.
+Step 2: delete the payment, only while it is still unverified.
 
 ```sql
 DELETE FROM PAYMENT WHERE payment_id = %s AND admin_id IS NULL
 ```
 
 ### `_form_data`
-Load the invoice (with what it is for and any payment) and every client, for the record form.
+Load the invoice with what it is for, its client and any payment, for the record form.
 
 One invoice with its kind, item and owning client (derived table of cases + doc reviews). LEFT JOIN PAYMENT tells us whether a payment already exists for it.
 
 ```sql
 SELECT i.invoice_id, i.amount, i.status, i.issued_date, x.kind, x.item, x.client_id,
-       p.payment_id
+       p.payment_id, u.name AS client_name, c.company_name
 FROM INVOICE i
 JOIN (SELECT invoice_id, 'Case' AS kind, title AS item, client_id FROM `CASE`
       UNION ALL
       SELECT invoice_id, 'Doc review', title, client_id FROM DOC_REVIEW) x
   ON x.invoice_id = i.invoice_id
+JOIN CLIENT c ON c.user_id = x.client_id
+JOIN `USER` u ON u.user_id = x.client_id
 LEFT JOIN PAYMENT p ON p.invoice_id = i.invoice_id
 WHERE i.invoice_id = %s
-```
-
-Every client, so the Admin can tick the one or more people who paid.
-
-```sql
-SELECT c.user_id, u.name, c.company_name
-FROM CLIENT c
-JOIN `USER` u ON u.user_id = c.user_id
-ORDER BY c.company_name, u.name
 ```
 
 ### `admin_record`
@@ -976,16 +980,10 @@ SELECT payment_id FROM PAYMENT WHERE invoice_id = %s
 Step 2: insert the payment ALREADY VERIFIED: amount copied from the invoice (never from the form), admin_id = the logged-in Admin, verified_at = now.
 
 ```sql
-INSERT INTO PAYMENT (amount, paid_at, method, invoice_id, admin_id, verified_at) VALUES (%s, NOW(), %s, %s, %s, NOW())
+INSERT INTO PAYMENT (amount, paid_at, method, invoice_id, admin_id, verified_at, client_id) VALUES (%s, NOW(), %s, %s, %s, NOW(), %s)
 ```
 
-Insert this paying client's MAKES row (client_id + payment_id).
-
-```sql
-INSERT INTO MAKES (client_id, payment_id) VALUES (%s, %s)
-```
-
-Step 4: mark the invoice Paid, but only if it is still Due.
+Step 3: mark the invoice Paid, but only if it is still Due.
 
 ```sql
 UPDATE INVOICE SET status = 'Paid' WHERE invoice_id = %s AND status = 'Due'
@@ -997,12 +995,12 @@ File: `routes/auth.py`
 ### `login`
 Show the login form (GET) or check email + password (POST).
 
-Find the account with this (UNIQUE) email; LEFT JOIN LAWYER adds lawyer_type for lawyers and NULL for admins and clients.
+Find the account with this (UNIQUE) email; The USER_ROLE view says which subclass table holds the user; no row there gives NULL role.
 
 ```sql
-SELECT u.user_id, u.name, u.role, u.password_hash, l.lawyer_type
+SELECT u.user_id, u.name, u.password_hash, r.role, r.lawyer_type
 FROM `USER` u
-LEFT JOIN LAWYER l ON l.user_id = u.user_id
+LEFT JOIN USER_ROLE r ON r.user_id = u.user_id
 WHERE u.email = %s
 ```
 
@@ -1054,7 +1052,7 @@ Log out a session whose account no longer exists (for example a removed lawyer).
 Does the logged-in user still exist with the same role?
 
 ```sql
-SELECT user_id FROM `USER` WHERE user_id = %s AND role = %s
+SELECT user_id FROM USER_ROLE WHERE user_id = %s AND role = %s
 ```
 
 ## On-leave badge
